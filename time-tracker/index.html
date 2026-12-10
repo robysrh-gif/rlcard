@@ -111,6 +111,12 @@ label{font-weight:400;font-size:14px;letter-spacing:.02em}
 .hero,.top,.tools,.billbar,#days,#billTotal,#preview{position:relative;z-index:1}
 .splat{position:absolute;pointer-events:none;z-index:0;overflow:visible}
 .band>.wrap{position:relative;z-index:1}
+.top{position:relative}.rside{display:contents}
+.me{position:absolute;right:-8px;top:-10px;width:128px;height:auto;transform:rotate(2.5deg);filter:drop-shadow(3px 4px 0 #14111055);z-index:2}
+.top .ids{margin-right:136px}
+@media(max-width:1180px){.top{padding-right:136px}.top .ids{margin-right:0}}
+@media(max-width:520px){.top{padding-right:0}.top>div:first-child{padding-right:92px}.me{width:90px;top:-12px;right:-6px}}
+@media print{.me{display:none}}
 @media print{.splat{display:none}}
 /* hand-drawn borders: a wobbly pen line drawn on a pseudo-layer so text stays crisp */
 .sum,.card,.prev,.timer,.btot,.empty,.drop{position:relative;border:0!important;border-radius:3px}
@@ -166,9 +172,12 @@ tr.sel td{background:color-mix(in srgb,var(--ochre) 22%,transparent)}
 <div class="band"><div class="wrap">
   <div class="top">
     <div><h1>Client time log</h1><div class="status" id="status">Saved in this browser.</div></div>
+    <div class="rside">
     <div class="ids">
       <div><label for="client">Client</label><input id="client" list="clientlist" placeholder="Client or project name" autocomplete="off"></div>
       <div><label for="userid" id="uidLabel">Your user ID</label><input id="userid" placeholder="e.g. RS-104" autocomplete="off"></div>
+    </div>
+    <img class="me" src="me.png" alt="Ink-and-splatter portrait" width="160" height="156" onerror="this.remove()">
     </div>
   </div>
 
