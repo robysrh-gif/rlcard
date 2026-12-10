@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client time log</title>
-<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report or a PDF to attach to an invoice grouped by day, billed in quarter hours with a total to bill. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report or a PDF to attach to an invoice grouped by day, billed in quarter hours with a total to bill. Looks like a gonzo ink sketchbook: aged paper, scratchy black ink borders, blood-red and ochre ink splatters, wild marker headings and a typewriter timer, with coloured day lines like a punch clock.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
-/* VOICE work tool, calm and exact, like a good timesheet
-   IDEA a punch clock plus a metro-style day line: each day is a track, each task a coloured segment
-   PICTURE the live timer on a blue field, and day lines showing when work happened
-   COLOUR white ground, black ink, blue #0a5cff field, task lines red, green, amber, violet
-   TYPE Figtree 800 for figures and titles, Figtree for text
+/* VOICE work tool with a gonzo sketchbook look, still exact where the numbers are
+   IDEA an artist's ink-spattered notebook: scratchy pen borders, flung ink, hand-cut buttons
+   PICTURE the live timer on a blood-red block, ink blots and drips across the page
+   COLOUR aged paper #f2ead6, black ink, blood red #b8121f, ochre #d99a1e
+   TYPE Permanent Marker for titles and figures, Special Elite typewriter for labels and the clock, Figtree for text
    LAYOUT laptop: timer and totals side by side, then the day list; phone: stacked, timer first */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#e2e5ea,#272d37);--panel:light-dark(#f4f6f9,#161b23);--blue:light-dark(#0a5cff,#2f6fff);--red:#e6261f;--warn:light-dark(#fff4d6,#3a2f10)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -97,9 +97,58 @@ textarea{width:100%;min-height:120px}
 @media(max-width:820px){.hero,.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px;flex:none}.stack td.r{text-align:right}.acts{justify-content:flex-end}.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.timer.run .clock{animation:p 2s ease-in-out infinite}@keyframes p{50%{opacity:.82}}}
+
+/* ---------- GONZO INK: paper, splattered ink, scratchy pen lines ---------- */
+:root{--bg:light-dark(#f2ead6,#17130f);--ink:light-dark(#141110,#efe6d2);--mute:light-dark(#5e5446,#b3a68f);--line:light-dark(#2a2420,#d9ccb2);--panel:light-dark(#e9dfc6,#211b15);--blue:light-dark(#b8121f,#e0303c);--red:#b8121f;--ochre:#d99a1e;--warn:light-dark(#f6dfa0,#3f3110)}
+body{background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E")}
+h1,h2,.big,.btot .v,.dh h3{font-family:'Permanent Marker',Figtree,cursive;font-weight:400;letter-spacing:.01em}
+h1{font-size:clamp(36px,5.2vw,62px);transform:rotate(-2deg);transform-origin:left;display:inline-block;position:relative;text-shadow:3px 2px 0 color-mix(in srgb,var(--red) 55%,transparent)}
+h2{font-size:25px}.dh h3{font-size:21px}
+label,th,.tag,.sub,.status,.ticks,summary,.timer .now{font-family:'Special Elite',Figtree,monospace}
+label{font-weight:400;font-size:14px;letter-spacing:.02em}
+.clock{font-family:'Special Elite',monospace;font-weight:400;letter-spacing:-.02em}
+.band{position:relative;overflow:clip}
+.hero,.top,.tools,.billbar,#days,#billTotal,#preview{position:relative;z-index:1}
+.splat{position:absolute;pointer-events:none;z-index:0;overflow:visible}
+@media print{.splat{display:none}}
+/* hand-drawn borders: a wobbly pen line drawn on a pseudo-layer so text stays crisp */
+.sum,.card,.prev,.timer,.btot,.empty,.drop{position:relative;border:0!important;border-radius:3px}
+.sum::before,.card::before,.prev::before,.empty::before,.drop::before{content:"";position:absolute;inset:0;border:2.5px solid var(--ink);border-radius:4px 10px 3px 8px;filter:url(#rough);pointer-events:none}
+.prev::before{border-color:var(--red);border-width:3px}
+.empty::before,.drop::before{border-style:dashed}
+.timer{background:var(--red);box-shadow:6px 7px 0 var(--ink);transform:rotate(-.6deg);overflow:visible}
+.timer::after{content:"";position:absolute;inset:-3px;border:3px solid var(--ink);filter:url(#rough);pointer-events:none;border-radius:4px}
+.timer button{color:var(--red);background:#f5eedd;border:2px solid #141110}
+.timer button.ghost{background:transparent;color:#fff;border-color:#fff}
+.trow input{border:2px solid #fff6;background:#0000002a}
+.btot{background:var(--ink);color:var(--bg);transform:rotate(.5deg);box-shadow:6px 6px 0 var(--red)}
+.sum{transform:rotate(.4deg);background:light-dark(#f7f1e3,#211b15)}
+input,select,textarea{border:0;border-bottom:2px solid var(--ink);border-radius:0;background:transparent}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
+textarea{border:2px solid var(--ink)}
+input[type=checkbox]{accent-color:var(--red)}
+button{border:2px solid var(--ink);border-radius:4px 9px 5px 7px;background:transparent;box-shadow:3px 3px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+button:nth-of-type(2n){border-radius:8px 4px 9px 3px}
+button:hover{transform:translate(-1px,-1px) rotate(-.8deg);box-shadow:4px 5px 0 var(--ink);border-color:var(--ink)}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+button.pri{background:var(--red);border-color:var(--ink);color:#fff}
+button.on{background:var(--ink);color:var(--bg)}
+.dh{border-bottom:0;position:relative;padding-bottom:10px}
+.dh::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--ink);border-radius:2px;filter:url(#rough)}
+td,th{border-bottom:1px dashed color-mix(in srgb,var(--ink) 45%,transparent)}
+.track{background:transparent;border:2px solid var(--ink);border-radius:3px;height:16px;filter:url(#rough)}
+.track i{border-radius:2px}
+.bar i{border-radius:1px;height:9px;filter:url(#rough)}
+.dot{border-radius:40% 60% 55% 45%;width:12px;height:12px}
+.tag{border:1.5px solid var(--ink);color:var(--ink);border-radius:3px}
+.toast{background:var(--ink);border-radius:4px;box-shadow:4px 4px 0 var(--red)}
+tr.sel td{background:color-mix(in srgb,var(--ochre) 22%,transparent)}
+.band[style*="--panel"]{background:color-mix(in srgb,var(--panel) 70%,transparent)!important}
+@media(prefers-reduced-motion:no-preference){button:hover{transition:transform .08s}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rough" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
 <div class="band"><div class="wrap">
   <div class="top">
     <div><h1>Client time log</h1><div class="status" id="status">Saved in this browser.</div></div>
@@ -207,7 +256,7 @@ textarea{width:100%;min-height:120px}
 
 <script>
 {
-const PAL=['#0a5cff','#e6261f','#00a05a','#ffb400','#7a3cff','#00a3b4','#d9480f','#c2187a'];
+const PAL=['#b8121f','#d99a1e','#1f4e8c','#4f7a28','#d6336c','#6b3fa0','#d9480f','#127a7a'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -673,6 +722,26 @@ $('#dlPdf').onclick=async()=>{const{list,demo}=visible();if(!list.length){toast(
     if(DL){await DL.save({filename:fn,data:blob});toast('PDF saved')}else toast('Downloads are not available here')}
   catch(e){toast('Could not make the PDF: '+(e&&e.message||'the PDF library did not load'))}
   b.disabled=false;b.textContent='Download PDF'};
+
+/* ---------- ink splatters, drawn fresh: a blot, flung droplets and a drip or two ---------- */
+function splat(host,{x,y,size,color,seed,drips=1}){let r=seed;const R=()=>(r=(r*16807)%2147483647)/2147483647;
+  const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg');const S2=size*2.4;sv.setAttribute('viewBox',`${-S2/2} ${-S2/2} ${S2} ${S2*1.4}`);sv.setAttribute('class','splat');sv.setAttribute('aria-hidden','true');
+  Object.assign(sv.style,{left:`calc(${x} - ${S2/2}px)`,top:`calc(${y} - ${S2/2}px)`,width:S2+'px',height:S2*1.4+'px'});
+  const pts=[];const n=18;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,rr=size*(.32+R()*.22)*(R()<.25?1.35:1);pts.push([Math.cos(a)*rr,Math.sin(a)*rr])}
+  let d=`M${pts[0]}`;for(let i=0;i<n;i++){const p=pts[i],q=pts[(i+1)%n];d+=` Q${p[0]*1.08},${p[1]*1.08} ${(p[0]+q[0])/2},${(p[1]+q[1])/2}`}d+='Z';
+  let h=`<path d="${d}" fill="${color}"/>`;
+  for(let i=0;i<26;i++){const a=R()*Math.PI*2,dist=size*(.45+R()*.75),rad=Math.max(1,size*.05*(1.3-dist/size)*(.4+R()));const cx=Math.cos(a)*dist,cy=Math.sin(a)*dist;
+    h+=`<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${color}"/>`;if(R()<.3)h+=`<path d="M${cx*.62},${cy*.62}L${cx},${cy}" stroke="${color}" stroke-width="${rad*.8}" stroke-linecap="round"/>`}
+  for(let i=0;i<drips;i++){const dx=(R()-.5)*size*.5,len=size*(.4+R()*.6),w=size*.07;h+=`<path d="M${dx-w},${size*.2}L${dx-w*.6},${size*.25+len}A${w*.9},${w*.9} 0 0 0 ${dx+w*.6},${size*.25+len}L${dx+w},${size*.2}Z" fill="${color}"/><circle cx="${dx}" cy="${size*.3+len}" r="${w*1.05}" fill="${color}"/>`}
+  sv.innerHTML=h;host.appendChild(sv)}
+(()=>{const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()||'#141110';const bands=document.querySelectorAll('.band');
+  const op=(c,a)=>`color-mix(in srgb,${c} ${a}%,transparent)`;
+  splat(bands[0],{x:'52%',y:'44px',size:62,color:op('#b8121f',85),seed:11,drips:2});
+  splat(bands[0],{x:'38%',y:'22px',size:34,color:op('#d99a1e',80),seed:5});
+  splat(bands[0],{x:'0%',y:'calc(100% - 60px)',size:50,color:op('var(--ink)',70),seed:29,drips:1});
+  splat(bands[0],{x:'70%',y:'96%',size:46,color:op('#b8121f',55),seed:41});
+  if(bands[1])splat(bands[1],{x:'97%',y:'70%',size:70,color:op('#d99a1e',65),seed:17,drips:2}),splat(bands[1],{x:'8%',y:'14px',size:30,color:op('#b8121f',70),seed:3,drips:0});
+  const t=document.querySelector('.timer');if(t)splat(t,{x:'93%',y:'calc(100% - 30px)',size:36,color:'#14111088',seed:23,drips:0});})();
 render();
 }
 </script>
