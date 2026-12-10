@@ -124,6 +124,11 @@ label{font-weight:400;font-size:14px;letter-spacing:.02em}
 .tickrow select option{color:#141110;background:#f5eedd}
 .tkmsg{font-size:14px;color:#f8e2e2;min-height:0}.tkmsg:empty{display:none}
 .tkmsg button{min-height:32px;padding:3px 10px;font-size:13px;margin-left:8px}
+.recaps{margin-top:22px}.rch{margin:0 0 4px;font-size:1.3rem}
+.rcmsg{color:var(--mute);margin-top:8px}
+.rcrow{display:grid;grid-template-columns:1fr minmax(180px,280px) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.rcrow:first-child{margin-top:10px}.rcrow select{width:100%}.rcrow a{color:inherit}
+@media(max-width:640px){.rcrow{grid-template-columns:1fr}}
 .trow input{border:2px solid #fff6;background:#0000002a}
 .btot{background:var(--ink);color:var(--bg);transform:rotate(.5deg);box-shadow:6px 6px 0 var(--red)}
 .sum{transform:rotate(.4deg);background:light-dark(#f7f1e3,#211b15)}
@@ -184,6 +189,13 @@ tr.sel td{background:color-mix(in srgb,var(--ochre) 22%,transparent)}
       <div class="bars" id="bars"></div>
     </section>
   </div>
+
+  <section class="card recaps" id="recapBox" aria-label="Meeting recaps" hidden>
+    <h2 class="rch">Meeting recaps</h2>
+    <div class="sub">From Calendly's notetaker, last 14 days. Add one and its time goes in the log under the ticket you choose, with the summary as the note.</div>
+    <div class="tkmsg rcmsg" id="rcMsg"></div>
+    <div id="rcList"></div>
+  </section>
 
   <div id="preview"></div>
 
@@ -579,7 +591,7 @@ function fillTickets(){const sel=$('#tpick');const keep=sel.value;
   sel.innerHTML='<option value="">'+(TK.length?'Choose a ticket…':'No tickets assigned to you in the last 30 days')+'</option>'+TK.map(t=>`<option value="${esc(t.ticket)}">#${esc(t.ticket)} · ${esc(t.company||'')} · ${esc(t.title)}</option>`).join('');
   if(TK.some(t=>t.ticket===keep))sel.value=keep}
 function matchClient(company){if(!company)return S.meta.client||'';const norm=x=>x.toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\b(inc|co|llc|ltd|corp|company|of|the|and)\b/g,' ').replace(/\s+/g,' ').trim();
-  const c=norm(company);const known=[...new Set([...Object.keys(S.meta.clientIds||{}),...Object.values(S.entries).map(e=>e.client||'')].filter(Boolean))];
+  const c=norm(company);const known=[...new Set([S.meta.client||'',...Object.keys(S.meta.clientIds||{}),...Object.values(S.entries).map(e=>e.client||'')].filter(Boolean))];
   return known.find(k=>{const n=norm(k);return n&&(n===c||c.startsWith(n)||n.startsWith(c)||n.split(' ')[0]===c.split(' ')[0])})||company}
 $('#tpick').onchange=()=>{const t=TK.find(x=>x.ticket===$('#tpick').value);if(!t)return;
   const cl=matchClient(t.company);if(cl&&cl!==(S.meta.client||'')){$('#client').value=cl;$('#client').onchange()}
@@ -598,6 +610,52 @@ $('#tpick').onchange=()=>{const t=TK.find(x=>x.ticket===$('#tpick').value);if(!t
     else if(c==='not_in_manifest'||c==='blocked_by_policy')say('Reading your ticket emails is turned off for this page.');
     else if(c==='held_export'&&ev.error.message)say(ev.error.message);
     else if(!TK.length)say("Couldn't load your tickets just now. ",'Try again')},{cache:{staleTime:5*60000,gcTime:24*3600000},refetchInterval:10*60000})})();
+/* ---------- Calendly meeting recaps -> time log entries ---------- */
+var RC=[],RCSEL={},RCMCP=null;
+const RCARGS={start_time:new Date(Date.now()-14*864e5).toISOString().slice(0,10)+'T00:00:00Z',count:25};
+function rcObjs(res){const out=[];const take=o=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach(take);return}
+    if(Array.isArray(o.collection)){o.collection.forEach(take);return}if(o.resource&&typeof o.resource==='object'){take(o.resource);return}if(o.uri)out.push(o)};
+  for(const b of (res&&res.content)||[])if(b&&b.type==='text'){try{take(JSON.parse(b.text))}catch(e){}}
+  if(!out.length&&res&&res.payload)take(res.payload);return out}
+function rcRow(r){const ev=r.event&&typeof r.event==='object'?r.event:{};const s=Date.parse(r.start_time||ev.start_time)||0;const e=Date.parse(r.end_time||ev.end_time)||0;
+  const att=(Array.isArray(r.attendees)?r.attendees:[]).map(a=>typeof a==='string'?{name:'',email:a}:{name:a.name||'',email:a.email||''});
+  return{uri:r.uri,name:r.name||r.title||'Meeting',start:s,end:e>s?e:0,att,app:/^https:\/\//.test(r.app_url||'')?r.app_url:''}}
+function rcGuess(r){const hay=(r.name+' '+r.att.map(a=>a.name+' '+a.email).join(' ')).toLowerCase();
+  const n=/\b(\d{6})\b/.exec(r.name);if(n&&TK.some(t=>t.ticket===n[1]))return n[1];
+  for(const t of TK){const w=(t.company||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).find(x=>x.length>3);const cn=(t.contact||'').toLowerCase().trim();
+    if((w&&hay.includes(w))||(cn&&hay.includes(cn)))return t.ticket}return''}
+function rcPlain(md){return String(md||'').replace(/^\s*#+\s*summary\s*$/gim,'').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/^\s*#+\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'• ').replace(/[*_`>]/g,'').replace(/\s*\n\s*/g,' ').replace(/\s+/g,' ').trim()}
+function rcNote(d){if(d.status&&!/available/i.test(d.status))return'';const sum=rcPlain(d.summary_md),act=rcPlain(d.action_items_md);
+  let t=[sum,act?'Action items: '+act:''].filter(Boolean).join(' ');if(t.length>900)t=t.slice(0,900).replace(/\s+\S*$/,'')+'…';return t}
+const rcDone=r=>Object.values(S.entries).find(e=>e.recap===r.uri);
+function renderRecaps(){const box=$('#rcList');if(!box||$('#recapBox').hidden)return;
+  if(!RC.length){box.innerHTML='';return}
+  box.innerHTML=RC.map((r,i)=>{const done=rcDone(r);const g=RCSEL[r.uri]??rcGuess(r);
+    return`<div class="rcrow"><div><b>${esc(r.name)}</b><span class="note">${r.start?esc(dayLabel(dkey(r.start)))+' · '+hm(r.start)+(r.end?' – '+hm(r.end):''):''}${r.att.length?' · '+esc(r.att.map(a=>a.name||a.email).join(', ')):''}${r.app?` · <a href="${esc(r.app)}" target="_blank" rel="noopener">Open in Calendly</a>`:''}</span></div>`+
+    (done?`<span class="tag" style="grid-column:2/-1;justify-self:start">In time log: ${esc(nm(done.task))}</span>`:
+    `<select data-rcsel="${i}" aria-label="Ticket for ${esc(r.name)}"><option value="">No ticket: use the meeting name</option>${TK.map(t=>`<option value="${esc(t.ticket)}"${t.ticket===g?' selected':''}>#${esc(t.ticket)} · ${esc(t.company||t.title)}</option>`).join('')}</select><button class="sm pri" type="button" data-rcadd="${i}">Add to time log</button>`)+'</div>'}).join('')}
+{const r0=render;render=function(){r0.apply(this,arguments);try{renderRecaps()}catch(e){}}}
+{const f0=fillTickets;fillTickets=function(){f0.apply(this,arguments);renderRecaps()}}
+$('#rcList').addEventListener('change',ev=>{const s=ev.target.closest('[data-rcsel]');if(s&&RC[+s.dataset.rcsel])RCSEL[RC[+s.dataset.rcsel].uri]=s.value});
+$('#rcList').addEventListener('click',async ev=>{const b=ev.target.closest('[data-rcadd]');if(!b||!RCMCP)return;const r=RC[+b.dataset.rcadd];if(!r||rcDone(r))return;
+  const t=TK.find(x=>x.ticket===b.previousElementSibling.value);b.disabled=true;b.textContent='Adding…';
+  let note='',got=false;try{const res=await RCMCP.callTool('Calendly','notetaker-get_recap',{uri:r.uri});const d=rcObjs(res)[0]||{};got=true;note=rcNote(d)}catch(e){}
+  const start=r.start||Date.now(),end=r.end||start+30*60000;const cl=t?matchClient(t.company):(S.meta.client||'');
+  const e={id:newId(),start,end,task:t?'Ticket #'+t.ticket+' – '+t.title:r.name,user:'',note,src:'recap',recap:r.uri,client:cl};
+  putEntry(e);toast('Added '+dur(end-start)+' to '+(cl||'the log')+(r.end?'':' (length not in the recap: set to 30 min, edit if needed)')+(note?'':got?'; the summary isn\'t ready yet':'; couldn\'t fetch the summary'),()=>delEntry(e.id))});
+(async()=>{let mcp=null;try{mcp=await claude.use('mcp')}catch(e){}if(!mcp)return;RCMCP=mcp;$('#recapBox').hidden=false;
+  const say=(t,btn)=>{const m=$('#rcMsg');m.textContent=t;if(btn){const b=document.createElement('button');b.type='button';b.textContent=btn;b.className='ghost';
+      b.onclick=async()=>{b.disabled=true;try{RC=rcObjs(await mcp.callTool('Calendly','notetaker-list_recaps',RCARGS)).map(rcRow).sort((a,b)=>b.start-a.start);say(RC.length?'':'No meeting recaps in the last 14 days.');renderRecaps()}catch(e){b.disabled=false;m.firstChild.textContent="Couldn't load your meeting recaps just now. "}};m.append(b)}};
+  mcp.watchTool('Calendly','notetaker-list_recaps',RCARGS,ev=>{
+    if(ev.type==='data'){RC=rcObjs(ev.result).map(rcRow).filter(r=>r.uri).sort((a,b)=>b.start-a.start);say(RC.length?'':'No meeting recaps in the last 14 days.');renderRecaps();return}
+    const c=ev.error&&ev.error.code;
+    if(['needs_reauth','server_not_connected','blocked_by_policy','approval_required','not_in_manifest','selection_required','not_granted','capability_disabled','held_export'].includes(c)){RC=[];renderRecaps()}
+    if(c==='needs_reauth')say('Reconnect Calendly in claude.ai Settings → Connectors to see your meeting recaps.');
+    else if(c==='server_not_connected'||c==='selection_required')say('Add or choose Calendly in claude.ai Settings → Connectors to see your meeting recaps.');
+    else if(c==='approval_required')say('This page needs your OK to read your Calendly meeting recaps. ','Allow and load');
+    else if(c==='not_in_manifest'||c==='blocked_by_policy')say('Reading meeting recaps is turned off for this page.');
+    else if(c==='held_export'&&ev.error.message)say(ev.error.message);
+    else if(!RC.length)say((ev.error&&/permission|403|recap/i.test(ev.error.message||'')?'Calendly hasn\'t given this connection access to recaps yet: reconnect Calendly in claude.ai Settings → Connectors and approve recap access. ':"Couldn't load your meeting recaps just now. "),'Try again')},{cache:{staleTime:5*60000,gcTime:24*3600000},refetchInterval:15*60000})})();
 $('#client').onchange=()=>{const nc=$('#client').value.trim(),oc=S.meta.client||'';if(nc===oc)return;S.meta.clientIds={...(S.meta.clientIds||{})};
   if(S.meta.userId)S.meta.clientIds[oc]=S.meta.userId;
   if(!oc&&nc)for(const e of Object.values(S.entries))if(!e.client){e.client=nc;putEntry(e)}
@@ -668,7 +726,7 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
 function viewRow(e,col,multi,demo){const renamed=nm(e.task)!==(e.task||'(no task)');
   return`<tr data-id="${esc(e.id)}"${sel.has(e.id)?' class="sel"':''}>${demo?'':`<td data-l="Select"><input type="checkbox" class="sel1" aria-label="Select entry"${sel.has(e.id)?' checked':''}></td>`}<td class="nw" data-l="Time">${hm(e.start)} – ${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1)':''}</td><td class="r nw" data-l="Length">${dur(e.end-e.start)}</td>${BL&&BL.lines?`<td class="r nw bill" data-l="Billed">${qh(BL.per[e.id]||0)}</td>`:''}
   <td data-l="Task"><span><span class="dot" style="background:${col[e.task]}"></span>${esc(nm(e.task))}${renamed?`<span class="raw">log: ${esc(e.task)}</span>`:''}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</span></td>
-  ${multi?`<td data-l="User">${esc(who(e))}</td>`:''}<td data-l="From"><span class="tag">${{log:'Log',timer:'Timer',manual:'By hand'}[e.src]||'Log'}</span></td>
+  ${multi?`<td data-l="User">${esc(who(e))}</td>`:''}<td data-l="From"><span class="tag">${{log:'Log',timer:'Timer',manual:'By hand',recap:'Meeting'}[e.src]||'Log'}</span></td>
   <td data-l="">${demo?'':`<div class="acts"><button class="sm" data-act="edit">Edit</button><button class="sm" data-act="del" aria-label="Delete entry">Delete</button></div>`}</td></tr>`}
 function editRow(e,multi){return`<tr class="ed" data-id="${esc(e.id)}"><td colspan="${(multi?7:6)+(BL&&BL.lines?1:0)}"><div class="form">
   <div><label for="eDate">Date</label><input type="date" id="eDate" value="${dkey(e.start)}"></div><div><label for="eStart">Start</label><input type="time" id="eStart" value="${hhmm(e.start)}"></div><div><label for="eEnd">End</label><input type="time" id="eEnd" value="${hhmm(e.end)}"></div>
