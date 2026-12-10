@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client time log</title>
-<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report grouped by day. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report grouped by day, billed in quarter hours with a total to bill. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -55,9 +55,14 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tools .grow{flex:1 1 180px}
 .seg{display:flex;flex-wrap:wrap;gap:4px}
 .day{margin-top:22px}
-.dh{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.billbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}
+.billbar>div:first-child{flex:1 1 280px;max-width:460px}.billbar select{width:100%}.billbar input{width:9em}
+.btot{margin-top:26px;background:var(--ink);color:var(--bg);border-radius:14px;padding:20px 24px;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:baseline;justify-content:space-between}
+.btot .k{font-size:14px;opacity:.75}.btot .v{font-weight:800;font-size:clamp(28px,4vw,40px);line-height:1.1;white-space:nowrap}
+.bill{font-weight:700;white-space:nowrap}
+.dh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
 .dh h3{margin:0;font-size:18px}
-.dh span{font-weight:800;white-space:nowrap}
+.dh>span{font-weight:600}.dh .bill{font-weight:800}
 .track{position:relative;overflow:hidden;height:14px;background:var(--panel);border-radius:7px;margin:10px 0 4px}
 .track i{position:absolute;top:0;bottom:0;border-radius:7px;min-width:4px}
 .ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:6px}
@@ -137,7 +142,17 @@ textarea{width:100%;min-height:120px}
     <button class="sm" id="copyRep">Copy report</button>
     <button class="sm" id="dlCsv">Download CSV</button>
   </div>
+  <div class="billbar">
+    <div><label for="bMode">Bill in quarter hours</label><select id="bMode">
+      <option value="day-up">Round each day's total up to the next ¼ hour</option>
+      <option value="day-near">Round each day's total to the nearest ¼ hour</option>
+      <option value="entry-up">Round each line up to the next ¼ hour</option>
+      <option value="entry-near">Round each line to the nearest ¼ hour (at least ¼)</option>
+      <option value="none">Exact time, no rounding</option></select></div>
+    <div><label for="bRate">Hourly rate (optional)</label><input id="bRate" inputmode="decimal" placeholder="e.g. 125" autocomplete="off"></div>
+  </div>
   <div id="days"></div>
+  <div id="billTotal"></div>
 </div></div>
 
 <div class="band" style="background:var(--panel)"><div class="wrap">
@@ -198,7 +213,7 @@ const LK='clientTimeLog.v1', DAY=86400000;
 const blankMeta=()=>({userId:'',client:'',clientIds:{},running:null,aliases:{},dayFirst:false});
 let S={entries:{},meta:blankMeta()};
 try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j&&j.entries){S.entries=j.entries;S.meta=Object.assign(blankMeta(),j.meta)}}catch(e){}
-let sel=new Set(),C=null,DL=null,view={range:'all',from:'',to:'',user:'',q:''},editing=null,pending=null,undoFn=null,pendingText=null,XL=null;
+let BL=null,sel=new Set(),C=null,DL=null,view={range:'all',from:'',to:'',user:'',q:''},editing=null,pending=null,undoFn=null,pendingText=null,XL=null;
 
 const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}};
 const pad=n=>String(n).padStart(2,'0');
@@ -213,6 +228,19 @@ const dayLabel=(k,long)=>new Date(fromKey(k)).toLocaleDateString([],{weekday:lon
 const nm=raw=>((S.meta.aliases||{})[raw]||'').trim()||raw||'(no task)';
 const cid=c=>((S.meta.clientIds||{})[c||'']||'');
 const who=e=>e.user||(e.client?cid(e.client):S.meta.userId)||'';
+const Q=15*60000;
+const billCfg=()=>Object.assign({mode:'day-up',rate:''},(S.meta.bill||{})[S.meta.client||'']);
+const rq=(ms,how)=>ms<=0?0:how==='up'?Math.ceil(ms/Q-1e-9)*Q:Math.max(Q,Math.round(ms/Q)*Q);
+const qh=ms=>(ms/36e5).toFixed(2)+' h';
+const money=ms=>{const r=parseFloat(String(billCfg().rate).replace(/[^\d.]/g,''));return r>0?(ms/36e5*r).toLocaleString(undefined,{style:'currency',currency:'USD'}):''};
+const MODEN={'day-up':'each day rounded up to the next quarter hour','day-near':'each day rounded to the nearest quarter hour','entry-up':'each line rounded up to the next quarter hour','entry-near':'each line rounded to the nearest quarter hour','none':'exact time'};
+function billing(list){const{mode}=billCfg();const per={},day={};let total=0,worked=0;const g={};for(const e of list)(g[dkey(e.start)]=g[dkey(e.start)]||[]).push(e);
+  for(const[k,es]of Object.entries(g)){const raw=es.reduce((a,e)=>a+e.end-e.start,0);worked+=raw;let b=0;
+    if(mode==='none'){b=raw;es.forEach(e=>per[e.id]=e.end-e.start)}
+    else if(mode.startsWith('entry')){const how=mode.endsWith('up')?'up':'near';es.forEach(e=>{per[e.id]=rq(e.end-e.start,how);b+=per[e.id]})}
+    else b=rq(raw,mode.endsWith('up')?'up':'near');
+    day[k]=b;total+=b}
+  return{per,day,total,worked,mode,lines:mode.startsWith('entry')}}
 const mine=e=>!S.meta.client||view.allClients||!e.client||e.client===S.meta.client;
 
 function toast(msg,undo){$('#toastMsg').textContent=msg;undoFn=undo||null;$('#toastBtn').hidden=!undo;const t=$('#toast');t.style.display='flex';clearTimeout(toast.h);toast.h=setTimeout(()=>{t.style.display='none';undoFn=null},6000)}
@@ -519,7 +547,7 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
   const order=Object.keys(byTask).sort((a,b)=>byTask[b]-byTask[a]);const col={};order.forEach((t,i)=>col[t]=PAL[i%PAL.length]);
   const total=list.reduce((a,e)=>a+e.end-e.start,0);const days=new Set(list.map(e=>dkey(e.start)));
   $('#sumLabel').textContent=(demo?'Example · ':'')+rangeName()+(view.user?' · '+view.user:'')+(view.allClients&&S.meta.client?' · All clients':S.meta.client?' · '+S.meta.client:'');
-  $('#sumTotal').textContent=dur(total);$('#sumMeta').textContent=hrs(total)+' hours · '+list.length+' entr'+(list.length===1?'y':'ies')+' · '+days.size+' day'+(days.size===1?'':'s');
+  $('#sumTotal').textContent=dur(total);$('#sumMeta').textContent=qh(billing(list).total)+' to bill · '+list.length+' entr'+(list.length===1?'y':'ies')+' · '+days.size+' day'+(days.size===1?'':'s');
   // merge by client name for the bars
   const byName={},nameCol={};for(const t of order){const n=nm(t);byName[n]=(byName[n]||0)+byTask[t];nameCol[n]=nameCol[n]||col[t]}
   const names=Object.keys(byName).sort((a,b)=>byName[b]-byName[a]);const mx=byName[names[0]]||1;
@@ -529,24 +557,26 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
   if(hi<=lo){lo=8;hi=18}if(hi-lo<6){hi=Math.min(24,lo+6)}const span=(hi-lo)*36e5;
   const groups={};for(const e of list)(groups[dkey(e.start)]=groups[dkey(e.start)]||[]).push(e);
   const multi=users.length>1;
-  const head=`<thead><tr>${demo?'':'<th><span class="sr">Select</span></th>'}<th>Time</th><th class="r">Length</th><th>Task</th>${multi?'<th>User</th>':''}<th>From</th><th></th></tr></thead>`;
+  const B=billing(list);BL=B;const bc=billCfg();$('#bMode').value=bc.mode;if(document.activeElement!==$('#bRate'))$('#bRate').value=bc.rate||'';
+  const head=`<thead><tr>${demo?'':'<th><span class="sr">Select</span></th>'}<th>Time</th><th class="r">Length</th>${B.lines?'<th class="r">Billed</th>':''}<th>Task</th>${multi?'<th>User</th>':''}<th>From</th><th></th></tr></thead>`;
   $('#days').innerHTML=(demo?'<div class="demo">These are example entries so you can see the layout. They disappear once you upload a log, start the timer or add time.</div>':'')+
    (!list.length?'<div class="empty">No time in this period. Pick another range, start the timer or upload a log.</div>':'')+
    Object.keys(groups).sort().reverse().map(k=>{const es=groups[k],d0=fromKey(k)+lo*36e5,dt=es.reduce((a,e)=>a+e.end-e.start,0);
     const segs=es.map(e=>{const l=Math.min(100,Math.max(0,(e.start-d0)/span*100)),w=Math.max(0,Math.min(100-l,(e.end-Math.max(e.start,d0))/span*100));return`<i title="${esc(nm(e.task))}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%;background:${col[e.task]}"></i>`}).join('');
     const tk=[lo,Math.round((lo+hi)/2),hi].map(h=>`<span>${h===24?'midnight':new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'})}</span>`).join('');
-    return`<div class="day"><div class="dh"><h3>${esc(dayLabel(k,true))}${demo?'':`<button class="sm dsel" data-day="${k}">${es.every(e=>sel.has(e.id))?'Unselect day':'Select day'}</button>`}</h3><span>${dur(dt)}</span></div><div class="track">${segs}</div><div class="ticks">${tk}</div>
+    return`<div class="day"><div class="dh"><h3>${esc(dayLabel(k,true))}${demo?'':`<button class="sm dsel" data-day="${k}">${es.every(e=>sel.has(e.id))?'Unselect day':'Select day'}</button>`}</h3><span>${dur(dt)} worked · <span class="bill">${qh(B.day[k])} to bill</span></span></div><div class="track">${segs}</div><div class="ticks">${tk}</div>
     <div class="scroll"><table class="stack">${head}<tbody>${es.map(e=>editing===e.id?editRow(e,multi):viewRow(e,col,multi,demo)).join('')}</tbody></table></div></div>`}).join('');
+  $('#billTotal').innerHTML=list.length?`<div class="btot"><div><div class="k">Total to bill${S.meta.client?' · '+esc(S.meta.client):''}${demo?' (example)':''}</div><div class="v">${qh(B.total)}${money(B.total)?' · '+money(B.total):''}</div></div><div class="k">Worked ${dur(B.worked)} · ${esc(MODEN[B.mode])}${money(B.total)?' · '+esc(money(36e5))+' per hour':''}</div></div>`:'';
   // names table
   const stats={};for(const e of all.length?all:list){const s=stats[e.task]=stats[e.task]||{n:0,ms:0,app:''};s.n++;s.ms+=e.end-e.start;if(e.app)s.app=e.app}
   $('#names').innerHTML=Object.keys(stats).sort((a,b)=>stats[b].ms-stats[a].ms).map(t=>`<tr><td data-l="Name in log">${esc(t||'(no task)')}</td><td data-l="Meaning">${(pl=>pl?`<b>${esc(pl[0])}</b><span class="note">${esc(pl[1])}</span>${!demo&&((S.meta.aliases||{})[t]||'')!==pl[0]?`<button class="sm" data-plain="${esc(t)}" data-v="${esc(pl[0])}" style="margin-top:6px">Use this name</button>`:''}`:'<span class="sub">Not in the Sage glossary</span>')(plain(t,stats[t].app))}</td><td data-l="Client name"><input data-raw="${esc(t)}" value="${esc((S.meta.aliases||{})[t]||'')}" placeholder="${esc(t||'(no task)')}" aria-label="Client name for ${esc(t)}"${demo?' disabled':''}></td><td data-l="Leave out"><input type="checkbox" data-skip="${esc(t)}" aria-label="Always leave ${esc(t)} out of imports"${(S.meta.skipTasks||[]).includes(t)?' checked':''}${demo?' disabled':''}></td><td class="r" data-l="Entries">${stats[t].n}</td><td class="r nw" data-l="Hours">${hrs(stats[t].ms)}</td></tr>`).join('')||'<tr><td colspan="6" class="sub">Task names appear here once you have entries.</td></tr>';
   $('#repText').value=report(list,demo)}
 function viewRow(e,col,multi,demo){const renamed=nm(e.task)!==(e.task||'(no task)');
-  return`<tr data-id="${esc(e.id)}"${sel.has(e.id)?' class="sel"':''}>${demo?'':`<td data-l="Select"><input type="checkbox" class="sel1" aria-label="Select entry"${sel.has(e.id)?' checked':''}></td>`}<td class="nw" data-l="Time">${hm(e.start)} – ${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1)':''}</td><td class="r nw" data-l="Length">${dur(e.end-e.start)}</td>
+  return`<tr data-id="${esc(e.id)}"${sel.has(e.id)?' class="sel"':''}>${demo?'':`<td data-l="Select"><input type="checkbox" class="sel1" aria-label="Select entry"${sel.has(e.id)?' checked':''}></td>`}<td class="nw" data-l="Time">${hm(e.start)} – ${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1)':''}</td><td class="r nw" data-l="Length">${dur(e.end-e.start)}</td>${BL&&BL.lines?`<td class="r nw bill" data-l="Billed">${qh(BL.per[e.id]||0)}</td>`:''}
   <td data-l="Task"><span><span class="dot" style="background:${col[e.task]}"></span>${esc(nm(e.task))}${renamed?`<span class="raw">log: ${esc(e.task)}</span>`:''}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</span></td>
   ${multi?`<td data-l="User">${esc(who(e))}</td>`:''}<td data-l="From"><span class="tag">${{log:'Log',timer:'Timer',manual:'By hand'}[e.src]||'Log'}</span></td>
   <td data-l="">${demo?'':`<div class="acts"><button class="sm" data-act="edit">Edit</button><button class="sm" data-act="del" aria-label="Delete entry">Delete</button></div>`}</td></tr>`}
-function editRow(e,multi){return`<tr class="ed" data-id="${esc(e.id)}"><td colspan="${multi?7:6}"><div class="form">
+function editRow(e,multi){return`<tr class="ed" data-id="${esc(e.id)}"><td colspan="${(multi?7:6)+(BL&&BL.lines?1:0)}"><div class="form">
   <div><label for="eDate">Date</label><input type="date" id="eDate" value="${dkey(e.start)}"></div><div><label for="eStart">Start</label><input type="time" id="eStart" value="${hhmm(e.start)}"></div><div><label for="eEnd">End</label><input type="time" id="eEnd" value="${hhmm(e.end)}"></div>
   <div class="w"><label for="eTask">Task (name in log)</label><input id="eTask" list="tasklist" value="${esc(e.task)}"></div>
   <div><label for="eClient">Client</label><input id="eClient" list="clientlist" value="${esc(e.client||'')}"></div>
@@ -567,6 +597,8 @@ $('#names').addEventListener('click',ev=>{const b=ev.target.closest('button[data
 $('#names').addEventListener('change',ev=>{const sk=ev.target.closest('input[data-skip]');if(sk){const set=new Set(S.meta.skipTasks||[]);sk.checked?set.add(sk.dataset.skip):set.delete(sk.dataset.skip);S.meta.skipTasks=[...set];putMeta();toast(sk.checked?'Future imports will leave this task unticked':'This task will be ticked again on import');return}const i=ev.target.closest('input[data-raw]');if(!i)return;S.meta.aliases={...(S.meta.aliases||{})};const v=i.value.trim();if(v)S.meta.aliases[i.dataset.raw]=v;else delete S.meta.aliases[i.dataset.raw];putMeta()});
 $('#ranges').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;view.range=b.dataset.r;render()});
 $('#from').onchange=()=>{view.from=$('#from').value;render()};$('#to').onchange=()=>{view.to=$('#to').value;render()};
+$('#bMode').onchange=()=>{S.meta.bill={...(S.meta.bill||{}),[S.meta.client||'']:{...billCfg(),mode:$('#bMode').value}};putMeta()};
+$('#bRate').onchange=()=>{S.meta.bill={...(S.meta.bill||{}),[S.meta.client||'']:{...billCfg(),rate:$('#bRate').value.trim()}};putMeta()};
 $('#allc').onclick=()=>{view.allClients=!view.allClients;render()};
 $('#ufilter').onchange=()=>{view.user=$('#ufilter').value;render()};$('#q').oninput=()=>{view.q=$('#q').value;render()};
 
@@ -576,14 +608,19 @@ function report(list,demo){const tot=list.reduce((a,e)=>a+e.end-e.start,0);const
   L.push('Time report'+(cs.length===1?' – '+cs[0]:cs.length>1?' – all clients':S.meta.client?' – '+S.meta.client:'')+(demo?' (example)':''));
   const ids=view.user?[view.user]:[...new Set(list.map(who).filter(Boolean))];if(ids.length)L.push('User ID: '+ids.join(', '));
   if(list.length)L.push('Period: '+dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start)));
-  L.push('Total: '+hrs(tot)+' h ('+dur(tot)+')','');
+  const B=billing(list);L.push('Billing: quarter hours, '+MODEN[B.mode]+(money(36e5)?', '+money(36e5)+' per hour':''),'');
   const g={};for(const e of list)(g[dkey(e.start)]=g[dkey(e.start)]||[]).push(e);
-  for(const k of Object.keys(g).sort()){const es=g[k];L.push(dayLabel(k,true)+' – '+hrs(es.reduce((a,e)=>a+e.end-e.start,0))+' h');
-    for(const e of es)L.push('  '+hm(e.start)+' – '+hm(e.end)+'   '+hrs(e.end-e.start)+' h   '+(cs.length>1&&e.client?'['+e.client+'] ':'')+nm(e.task)+(e.note?' – '+e.note:''));L.push('')}
+  for(const k of Object.keys(g).sort()){const es=g[k];L.push(dayLabel(k,true)+' – worked '+dur(es.reduce((a,e)=>a+e.end-e.start,0))+', to bill '+qh(B.day[k]));
+    for(const e of es)L.push('  '+hm(e.start)+' – '+hm(e.end)+'   '+dur(e.end-e.start)+(B.lines?'  (bill '+qh(B.per[e.id])+')':'')+'   '+(cs.length>1&&e.client?'['+e.client+'] ':'')+nm(e.task)+(e.note?' – '+e.note:''));L.push('')}
   const bt={};for(const e of list)bt[nm(e.task)]=(bt[nm(e.task)]||0)+e.end-e.start;
-  L.push('By task');for(const n of Object.keys(bt).sort((a,b)=>bt[b]-bt[a]))L.push('  '+n+': '+hrs(bt[n])+' h');return L.join('\n')}
-function csv(list){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  return[['Date','Start','End','Hours','Client','Task','Task in log','User ID','Note','Source'],...list.map(e=>[dkey(e.start),hhmm(e.start),hhmm(e.end),hrs(e.end-e.start),e.client||S.meta.client||'',nm(e.task),e.task,who(e),e.note||'',e.src])].map(r=>r.map(q).join(',')).join('\n')}
+  L.push('Time worked by task');for(const n of Object.keys(bt).sort((a,b)=>bt[b]-bt[a]))L.push('  '+n+': '+dur(bt[n]));
+  L.push('','Time worked: '+dur(B.worked),'TOTAL TO BILL: '+qh(B.total)+(money(B.total)?' × '+money(36e5)+' = '+money(B.total):''));return L.join('\n')}
+function csv(list){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const B=billing(list);const R=[['Date','Start','End','Hours worked','Hours to bill','Client','Task','Task in log','User ID','Note','Source']];
+  const g={};for(const e of list)(g[dkey(e.start)]=g[dkey(e.start)]||[]).push(e);
+  for(const k of Object.keys(g).sort()){for(const e of g[k])R.push([dkey(e.start),hhmm(e.start),hhmm(e.end),hrs(e.end-e.start),B.lines||B.mode==='none'?hrs(B.per[e.id]):'',e.client||S.meta.client||'',nm(e.task),e.task,who(e),e.note||'',e.src]);
+    if(!B.lines&&B.mode!=='none')R.push([k,'','','Day total '+hrs(g[k].reduce((a,e)=>a+e.end-e.start,0)),hrs(B.day[k]),'','Day total','','','',''])}
+  R.push(['','','','Total '+hrs(B.worked),hrs(B.total),'','TOTAL TO BILL'+(money(B.total)?' at '+money(36e5)+'/h':''),money(B.total),'','',''].map(String));
+  return R.map(r=>r.map(q).join(',')).join('\n')}
 async function copy(text,what){try{await navigator.clipboard.writeText(text);toast(what+' copied')}catch(e){const d=$('#repText').closest('details');d.open=true;$('#repText').value=text;$('#repText').select();toast('Copy was blocked here; the text is selected below, press Ctrl/Cmd+C')}}
 $('#copyRep').onclick=()=>{const{list,demo}=visible();copy(report(list,demo),'Report')};
 $('#dlCsv').onclick=async()=>{const{list}=visible();const text=csv(list);const fn='time-report'+(S.meta.client?'-'+S.meta.client.replace(/[^\w-]+/g,'-'):'')+'-'+dkey(Date.now())+'.csv';
