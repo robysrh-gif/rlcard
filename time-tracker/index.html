@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client time log</title>
-<meta name="claude:search" content="A time tracker for client work. Upload a work log file to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a user ID, and copy or export a tidy report grouped by day. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a user ID, and copy or export a tidy report grouped by day. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -84,7 +84,7 @@ th{font-size:13px;color:var(--mute);font-weight:600}
 .prev{border:2px solid var(--blue);border-radius:14px;padding:22px;margin-top:20px}
 .warn td{background:var(--warn)}
 .skip{font-size:14px;color:var(--mute);max-height:160px;overflow:auto;margin:8px 0 0;padding-left:18px}
-.names input{width:100%}
+.names input{width:100%}.names td:nth-child(3),.names th:nth-child(3){width:30%;min-width:12em}
 .scroll{overflow-x:auto}
 textarea{width:100%;min-height:120px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw}
@@ -142,7 +142,7 @@ textarea{width:100%;min-height:120px}
   <div class="grid2">
     <section class="card" style="background:var(--bg)">
       <h2>Upload a log</h2>
-      <div class="drop" id="drop">Drop a log file here (.xml, .csv, .tsv, .txt, .log, .json)<br><br><button class="pri" id="pick">Choose file</button><input type="file" id="file" hidden accept=".xml,.csv,.tsv,.txt,.log,.json,.jsonl,text/*,application/json"></div>
+      <div class="drop" id="drop">Drop a log file here: a Sage 300 CRE log export (.xls), or .xlsx, .xml, .csv, .tsv, .txt, .log, .json)<br><br><button class="pri" id="pick">Choose file</button><input type="file" id="file" hidden accept=".xls,.xlsx,.xlsm,.ods,.xml,.csv,.tsv,.txt,.log,.json,.jsonl,text/*,application/json"></div>
       <details style="margin-top:12px"><summary>Or paste log text</summary><textarea id="paste" placeholder="2026-12-08 09:02 START fix login redirect&#10;2026-12-08 10:47 STOP"></textarea><button class="sm" id="pasteGo" style="margin-top:8px">Read pasted text</button></details>
       <div style="margin-top:12px"><label for="dayfirst">Dates written like 03/04/2026 mean</label><select id="dayfirst"><option value="0">Month/Day (March 4)</option><option value="1">Day/Month (3 April)</option></select></div>
     </section>
@@ -162,9 +162,24 @@ textarea{width:100%;min-height:120px}
   <section class="card" style="background:var(--bg);margin-top:16px">
     <h2>Task names the client sees</h2>
     <div class="sub" style="margin-bottom:10px">Names from your log stay as they are; type a clearer name and every entry, total and report uses it.</div>
-    <div class="scroll"><table class="names stack"><thead><tr><th>Name in log</th><th>Name for the client</th><th class="r">Entries</th><th class="r">Hours</th></tr></thead><tbody id="names"></tbody></table></div>
+    <div class="scroll"><table class="names stack"><thead><tr><th>Name in log</th><th>What it means</th><th>Name for the client</th><th class="r">Entries</th><th class="r">Hours</th></tr></thead><tbody id="names"></tbody></table></div>
   </section>
 
+  <details class="card" style="background:var(--bg);margin-top:16px"><summary><b>What the Sage 300 CRE log words mean</b></summary>
+    <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>In the log</th><th>Plain meaning</th></tr></thead><tbody>
+    <tr><td data-l="In the log">Message “Start”</td><td data-l="Meaning">A screen (the Task column) was opened.</td></tr>
+    <tr><td data-l="In the log">Message “End”</td><td data-l="Meaning">The screen was finished and closed normally.</td></tr>
+    <tr><td data-l="In the log">Message “Cancelled”</td><td data-l="Meaning">The screen was closed without finishing (nothing saved or run).</td></tr>
+    <tr><td data-l="In the log">“Start Accounts Payable 25.2.1. …”</td><td data-l="Meaning">A whole program was opened (25.2.1 is the Sage version); “End Accounts Payable” means it was closed.</td></tr>
+    <tr><td data-l="In the log">“User account … successfully logged in”</td><td data-l="Meaning">The person signed in to Sage. “Updating login information” and “Login information updated” are part of the same sign-in.</td></tr>
+    <tr><td data-l="In the log">“The user … has logged out”</td><td data-l="Meaning">One Sage window or program closed. It appears many times, because each screen runs in its own window; it does not always mean the person left.</td></tr>
+    <tr><td data-l="In the log">“Vendor … was added / changed”</td><td data-l="Meaning">A vendor record was created or edited.</td></tr>
+    <tr><td data-l="In the log">“Writing control info”</td><td data-l="Meaning">Sage saving its own settings in the background; not work.</td></tr>
+    <tr><td data-l="In the log">Application</td><td data-l="Meaning">Program code: AP bills, AR customer billing, CM bank accounts, JC job costs, TN Sage system tools, Desktop the sign-in menu.</td></tr>
+    <tr><td data-l="In the log">Company</td><td data-l="Meaning">Which set of books was open. “JC Archive old jobs” is a separate archive copy for finished jobs.</td></tr>
+    <tr><td data-l="In the log">Process ID</td><td data-l="Meaning">A number for one running Sage window. It only links rows together.</td></tr>
+    <tr><td data-l="In the log">Log Type / Severity</td><td data-l="Meaning">Security = sign-ins and sign-outs; Application = screens; Setup = records added or changed; System = background saving. “Information” just means normal, not an error.</td></tr>
+    </tbody></table></div></details>
   <details class="card" style="background:var(--bg);margin-top:16px"><summary><b>Report preview</b> (what Copy report gives you)</summary><textarea id="repText" readonly style="min-height:260px;margin-top:10px;font-size:14px"></textarea></details>
 </div></div>
 
@@ -181,7 +196,7 @@ const LK='clientTimeLog.v1', DAY=86400000;
 const blankMeta=()=>({userId:'',client:'',running:null,aliases:{},dayFirst:false});
 let S={entries:{},meta:blankMeta()};
 try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j&&j.entries){S.entries=j.entries;S.meta=Object.assign(blankMeta(),j.meta)}}catch(e){}
-let C=null,DL=null,view={range:'all',from:'',to:'',user:'',q:''},editing=null,pending=null,undoFn=null,pendingText=null;
+let C=null,DL=null,view={range:'all',from:'',to:'',user:'',q:''},editing=null,pending=null,undoFn=null,pendingText=null,XL=null;
 
 const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}};
 const pad=n=>String(n).padStart(2,'0');
@@ -287,7 +302,7 @@ function parseTable(rows,df,out,evs,skipped){const head=rows[0].map(h=>String(h)
   if(!cols.start&&!cols.ts&&!(cols.date&&cols.event))return false;
   const get=(r,k)=>(cols[k]||[]).map(i=>String(r[i]??'').trim()).filter(Boolean).join(' ');
   for(const r of rows.slice(1)){const src=r.join(' | ');const date=get(r,'date');const base=date?parseDT(date,df):null;const bd=base?ymd(base.t):null;
-    const user=get(r,'user');const tk=(cols.task||[]).slice(0,2).map(i=>String(r[i]??'').trim()).filter(Boolean).join(' – ');const task=tk||get(r,'note');const note=tk?get(r,'note'):'';
+    const user=String(r[(cols.user||[])[0]]??'').trim();const tk=(cols.task||[]).slice(0,2).map(i=>String(r[i]??'').trim()).filter(Boolean).join(' – ');const task=tk||get(r,'note');const note=tk?get(r,'note'):'';
     if(cols.start&&(get(r,'start')||!cols.ts)){const s=parseDT(get(r,'start'),df,bd);if(!s){skipped.push({line:src,why:'no start time'});continue}
       let e=cols.end?parseDT(get(r,'end'),df,bd||ymd(s.t)):null;
       if(!e&&cols.dur){const d=parseDur(get(r,'dur'),hint);if(d!=null)e={t:s.t+d,date:true}}
@@ -303,7 +318,83 @@ function splitRows(text,del){const rows=[];let row=[],cell='',q=false;
     else if(c==='"'&&cell==='')q=true;else if(c===del){row.push(cell);cell=''}
     else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}else cell+=c}
   if(cell!==''||row.length){row.push(cell);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()))}
-function parseLog(text,df){const out=[],evs=[],skipped=[];text=text.replace(/^﻿/,'');let fmt='text lines';const t=text.trim();
+/* Sage 300 CRE system log export: Log Type, Date Created, Application, Task, User Name, Message, Company, Process ID */
+const PROG={AP:['Accounts Payable','Bills (vendor and subcontractor bills)','Paying the company’s bills'],AR:['Accounts Receivable','Customer billing and payments','Money owed to the company by customers'],
+ CM:['Cash Management','Bank accounts','Bank accounts, transfers and bank balances'],JC:['Job Cost','Job costs','Tracking what each construction job costs'],
+ TN:['TS-Main','Sage system tools','Sage’s built-in system tools: report printouts and data maintenance'],GL:['General Ledger','General ledger','The main accounting books'],
+ PR:['Payroll','Payroll','Employee pay'],PJ:['Project Management','Project management','Project documents and tracking'],SM:['Service Management','Service work','Service calls and work orders'],
+ EQ:['Equipment Cost','Equipment costs','Tracking equipment costs'],CB:['Contract Billing','Contract billing','Billing customers on contracts'],
+ Desktop:['Desktop','Signed in to Sage','The Sage main menu, where users sign in'],SystemAdministrator:['System Administrator','Sage user settings','User accounts, passwords and security']};
+const TERMS={'enter invoices|AP':['Entered vendor bills','Typed in bills received from vendors or subcontractors so they can be paid.'],
+ 'enter invoices|AR':['Entered customer invoices','Recorded invoices billed to customers.'],'enter invoices - standard view|AR':['Entered customer invoices','Recorded invoices billed to customers (standard entry screen).'],
+ 'enter invoices - standard view|AP':['Entered vendor bills','Typed in vendor bills (standard entry screen).'],
+ 'sel invoice to pay - on-screen':['Chose bills to pay','Picked which vendor bills will be paid in this check run.'],
+ 'invoices selected for payment':['Reviewed bills chosen for payment','Checked the list of bills picked for payment before printing checks.'],
+ 'print checks':['Printed vendor checks','Printed the checks that pay the selected bills.'],'check register':['Printed the check register','Printed the record of the checks just written.'],
+ 'manual/quick checks':['Recorded hand-written or one-off checks','Entered a check written outside the normal check run, or a single quick check.'],
+ 'vendor setup':['Added or updated vendors','Created or changed vendor records (name, address, tax info).'],
+ 'enter cash receipts - standard':['Recorded customer payments','Entered payments received from customers against their invoices.'],
+ 'enter cash receipts':['Recorded customer payments','Entered payments received from customers against their invoices.'],
+ 'adjust receivables':['Corrected customer balances','Adjusted or voided customer invoices or payments to fix balances.'],
+ 'bank transfers':['Recorded bank transfers','Entered money moved between the company’s bank accounts.'],
+ 'post entries':['Posted bank entries to the books','Finalized bank entries so they update the accounting records.'],
+ 'jobs':['Updated job records','Opened or changed job details (job number, name, status).'],
+ 'phase code setup':['Set up job cost categories','Created or changed the phase codes used to group job costs.'],
+ 'job charges report':['Ran a job costs report','Ran a report of the costs charged to jobs.'],
+ 'move jobs':['Archived old jobs','Moved finished jobs out of the live company into the archive company.'],
+ 'move transactions cur/cur':['Archived job transactions','Moved job transactions from the live company to the archive company.'],
+ 'move transactions hist/cur':['Archived older job history','Moved older (history) job transactions into the archive company.'],
+ 'printouts':['Printed or previewed reports','Opened Sage’s print screen to print or preview reports.'],
+ 'file doctor':['Ran the data check-and-repair tool','Ran File Doctor, Sage’s tool that checks data files for damage and repairs them.'],
+ 'logged in, no program activity':['Signed in, no work recorded','Signed in to Sage but did not open any program.'],
+ 'logged in':['Signed in to Sage','Time between signing in and signing out of Sage.']};
+const hnorm=h=>String(h??'').toLowerCase().replace(/[^a-z]/g,'');
+const tbase=t=>String(t||'').replace(/\s*\(.*$/,'').trim();
+function plain(raw,app){const r=String(raw||'').trim();if(!r)return null;
+  const t=TERMS[tbase(r).toLowerCase()+'|'+app]||TERMS[tbase(r).toLowerCase()];if(t)return t;
+  const byName=Object.values(PROG).find(p=>p[0].toLowerCase()===r.toLowerCase());if(byName)return[byName[1],byName[2]];
+  const parts=r.split(' + ');if(parts.length>1){const pp=parts.map(x=>Object.values(PROG).find(p=>p[0]===x));if(pp.every(Boolean))return[pp.map(p=>p[1]).join(' + '),pp.map(p=>p[2]).join('; ')]}
+  return null}
+function isSage(rows){if(!rows||rows.length<2)return false;const h=rows[0].map(hnorm);return h.includes('message')&&h.includes('task')&&(h.includes('datecreated')||h.includes('date'))&&(h.includes('username')||h.includes('user'))&&h.includes('application')}
+const MODES=[['sessions','Work sessions (activity grouped; long gaps split them)'],['tasks','Each task screen (opened to finished)'],['programs','Each program (opened to closed)'],['logins','Signed in to signed out']];
+function parseSage(rows,df,opt){const h=rows[0].map(hnorm);const ix=(...n)=>{for(const k of n){const i=h.indexOf(k);if(i>=0)return i}return-1};
+  const I={t:ix('datecreated','date','timestamp'),app:ix('application'),task:ix('task'),user:ix('username','user'),msg:ix('message'),co:ix('company'),pid:ix('processid')};
+  const v=(r,k)=>I[k]<0?'':String(r[I[k]]??'').trim();const skipped=[],out=[],names={},apps={};
+  const ev=[];for(const r of rows.slice(1)){const d=parseDT(v(r,'t'),df);if(!d){skipped.push({line:r.join(' | '),why:'no date/time'});continue}
+    const m=v(r,'msg'),app=v(r,'app');const pm=m.match(/^(?:Start|End) (.+?)(?: \d+(?:\.\d+)+\.|$)/);if(pm&&!v(r,'task')&&app)names[app]=pm[1].trim();
+    ev.push({t:d.t,user:v(r,'user'),app,task:v(r,'task'),msg:m,co:v(r,'co'),pid:v(r,'pid')})}
+  ev.sort((a,b)=>a.t-b.t);const prog=a=>names[a]||(PROG[a]&&PROG[a][0])||a;
+  const sysApp=a=>/^(desktop|systemadministrator)$/i.test(a);const isTask=e=>e.task&&e.task!=='Security'&&/^(Start|End|Cancelled)$/i.test(e.msg);
+  const pl=(t,a)=>{const p=plain(t,a);return p?p[0]:t};
+  const mode=opt.mode||'sessions',gap=(opt.gap||15)*60000;
+  if(mode==='tasks'){const open={};for(const e of ev){if(!isTask(e))continue;const k=e.user+'|'+e.app+'|'+tbase(e.task);
+      if(/^start$/i.test(e.msg))(open[k]=open[k]||[]).push(e);else{const o=(open[k]||[]).shift();if(!o){skipped.push({line:hm(e.t)+' '+e.user+' '+e.task+' '+e.msg,why:'finished with no start in this log'});continue}
+        apps[tbase(o.task)]=e.app;out.push({start:o.t,end:Math.max(e.t,o.t+1000),task:tbase(o.task),user:e.user,note:[prog(e.app),e.co,/cancel/i.test(e.msg)?'closed without finishing (Cancelled)':''].filter(Boolean).join(' · ')})}}
+    for(const q of Object.values(open))for(const o of q)skipped.push({line:hm(o.t)+' '+o.user+' '+o.task,why:'opened but never finished in this log'})}
+  else if(mode==='programs'){const open={};for(const e of ev){if(e.task||sysApp(e.app))continue;const m=e.msg.match(/^(Start|End)\b/);if(!m)continue;const k=e.user+'|'+e.app;
+      if(m[1]==='Start')(open[k]=open[k]||[]).push(e);else{const o=(open[k]||[]).shift();if(!o)continue;
+        const used=[...new Set(ev.filter(x=>x.user===e.user&&x.app===e.app&&isTask(x)&&x.t>=o.t&&x.t<=e.t).map(x=>pl(x.task,x.app)))];
+        out.push({start:o.t,end:e.t,task:prog(e.app),user:e.user,note:[o.co,used.join(', ')].filter(Boolean).join(' · ')})}}
+    for(const q of Object.values(open))for(const o of q)skipped.push({line:hm(o.t)+' '+o.user+' '+prog(o.app),why:'opened but never closed in this log'})}
+  else if(mode==='logins'){const open={};for(const e of ev){const k=e.user+'|'+e.pid;
+      if(/successfully logged in/i.test(e.msg))open[k]=e;else if(/has logged out/i.test(e.msg)&&open[k]){const o=open[k];delete open[k];
+        const used=[...new Set(ev.filter(x=>x.user===e.user&&x.t>=o.t&&x.t<=e.t&&x.app&&!sysApp(x.app)).map(x=>prog(x.app)))];
+        out.push({start:o.t,end:e.t,task:'Logged in',user:e.user,note:used.join(', ')||'no program opened'})}}
+    for(const o of Object.values(open))skipped.push({line:hm(o.t)+' '+o.user+' signed in',why:'no sign-out in this log'})}
+  else{const by={};for(const e of ev)(by[e.user]=by[e.user]||[]).push(e);
+    for(const[u,es]of Object.entries(by)){let blk=[es[0]];const flush=()=>{const a=blk[0].t,b=blk[blk.length-1].t;
+        if(b-a<60000&&blk.every(x=>!isTask(x))){skipped.push({line:hm(a)+' '+u+' '+blk[0].msg,why:'sign-in or sign-out with no work around it'});return}
+        const cnt={},ap={};for(const x of blk){if(x.app&&!sysApp(x.app))ap[x.app]=(ap[x.app]||0)+1;if(isTask(x)&&/^start$/i.test(x.msg)){const k=pl(x.task,x.app);cnt[k]=(cnt[k]||0)+1}}
+        const main=Object.keys(ap).map(prog).sort();const cos=[...new Set(blk.map(x=>x.co).filter(Boolean))];
+        const det=Object.entries(cnt).map(([k,n])=>k+(n>1?' ×'+n:'')).join(', ');
+        out.push({start:a,end:Math.max(b,a+60000),task:main.length?main.join(' + '):'Logged in, no program activity',user:u,note:[cos.join(', '),det].filter(Boolean).join(' · ')})};
+      for(const e of es.slice(1)){if(e.t-blk[blk.length-1].t>gap){flush();blk=[]}blk.push(e)}flush()}}
+  out.sort((a,b)=>a.start-b.start);return{out,skipped,apps,fmt:'Sage 300 CRE log',sage:true,mode,gap:gap/60000,users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
+function parseLog(src,df,opt){const out=[],evs=[],skipped=[];opt=opt||{};
+  if(src.rows){const r=src.rows.filter(x=>x.some(c=>String(c??'').trim()));if(isSage(r))return parseSage(r,df,opt);
+    if(r.length>1&&parseTable(r,df,out,evs,skipped)){pair(evs,out,skipped);out.sort((a,b)=>a.start-b.start);return{out,skipped,fmt:'spreadsheet',users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
+    src={text:r.map(x=>x.join(' ')).join('\n')}}
+  let text=src.text.replace(/^﻿/,'');let fmt='text lines';const t=text.trim();
   let objs=null;
   if(/^[\[{]/.test(t)){try{const j=JSON.parse(t);objs=Array.isArray(j)?j:(Object.values(j).find(Array.isArray)||[j])}catch(e){const ls=t.split(/\r?\n/).filter(l=>l.trim());try{objs=ls.map(l=>JSON.parse(l))}catch(e2){objs=null}}}
   if(!objs&&/^<(\?xml|[A-Za-z])/.test(t)){try{const doc=new DOMParser().parseFromString(t,'application/xml');if(!doc.querySelector('parsererror')){
@@ -314,35 +405,43 @@ function parseLog(text,df){const out=[],evs=[],skipped=[];text=text.replace(/^�
   let done=false;
   if(objs&&objs.length&&typeof objs[0]==='object'){const keys=[...new Set(objs.flatMap(o=>Object.keys(o||{})))];const rows=[keys,...objs.map(o=>keys.map(k=>{const v=o[k];return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)}))];if(fmt!=='XML')fmt='JSON';done=parseTable(rows,df,out,evs,skipped)}
   if(!done){const first=t.split(/\r?\n/)[0]||'';const del=[',','\t',';','|'].map(d=>[d,first.split(d).length]).sort((a,b)=>b[1]-a[1])[0];
-    if(del[1]>=2){const rows=splitRows(t,del[0]);if(rows.length>1&&rows[0].length>=2&&parseTable(rows,df,out,evs,skipped)){done=true;fmt=del[0]==='\t'?'tab-separated table':del[0]===','?'CSV table':'table'}}}
+    if(del[1]>=2){const rows=splitRows(t,del[0]);if(isSage(rows))return parseSage(rows,df,opt);if(rows.length>1&&rows[0].length>=2&&parseTable(rows,df,out,evs,skipped)){done=true;fmt=del[0]==='\t'?'tab-separated table':del[0]===','?'CSV table':'table'}}}
   if(!done)parseLines(t.split(/\r?\n/),df,out,evs,skipped);
   pair(evs,out,skipped);out.sort((a,b)=>a.start-b.start);
   return{out,skipped,fmt,users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
 
 /* ---------- import ---------- */
-function readLog(text,fname){pendingText={text,fname};pending=parseLog(text,S.meta.dayFirst);pending.fname=fname;pending.user=pending.users.includes(S.meta.userId)?S.meta.userId:'';renderPreview();$('#preview').scrollIntoView({behavior:'smooth',block:'start'})}
+function readLog(src,fname,opt){if(typeof src==='string')src={text:src};const keepUser=opt&&pending?pending.user:null;pendingText={src,fname};pending=parseLog(src,S.meta.dayFirst,opt);pending.fname=fname;pending.user=keepUser!=null&&(!keepUser||pending.users.includes(keepUser))?keepUser:pending.users.includes(S.meta.userId)?S.meta.userId:'';if(opt){renderPreview();return}renderPreview();$('#preview').scrollIntoView({behavior:'smooth',block:'start'})}
 function renderPreview(){const p=pending,el=$('#preview');if(!p){el.innerHTML='';return}
   const list=p.out.filter(e=>!p.user||e.user===p.user);const tot=list.reduce((a,e)=>a+e.end-e.start,0);
   const keys=new Set(Object.values(S.entries).map(e=>e.start+'|'+e.end+'|'+e.task));const dup=list.filter(e=>keys.has(e.start+'|'+e.end+'|'+e.task)).length;
   const range=list.length?dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start)):'';
   el.innerHTML=`<section class="prev"><h2>Check this log before adding it</h2>
   <p style="margin:0 0 10px">${esc(p.fname)}: read as ${esc(p.fmt)}. Found <b>${list.length}</b> work session${list.length===1?'':'s'}${list.length?', '+esc(range)+', <b>'+dur(tot)+'</b>':''}.${dup?' '+dup+' already in your log will be skipped.':''}</p>
+  ${p.sage?`<div class="ids" style="margin-bottom:10px"><div><label for="pMode">Count time as</label><select id="pMode">${MODES.map(([k,t])=>`<option value="${k}"${k===p.mode?' selected':''}>${t}</option>`).join('')}</select></div>${p.mode==='sessions'?`<div><label for="pGap">Start a new session after a gap of</label><select id="pGap">${[5,10,15,20,30,45,60].map(g=>`<option value="${g}"${g===p.gap?' selected':''}>${g} minutes</option>`).join('')}</select></div>`:''}</div>`:''}
   ${p.users.length?`<div style="margin-bottom:10px"><label for="pUser">Log has user IDs. Add entries for</label><select id="pUser"><option value="">Everyone in the log</option>${p.users.map(u=>`<option${u===p.user?' selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}
-  ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Time</th><th>Task in log</th>${p.users.length?'<th>User</th>':''}</tr></thead><tbody>${list.slice(0,12).map(e=>`<tr class="${e.end-e.start>12*36e5?'warn':''}"><td class="nw">${esc(dayLabel(dkey(e.start)))}</td><td class="nw">${hm(e.start)}</td><td class="nw">${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1 day)':''}</td><td class="r nw">${dur(e.end-e.start)}</td><td>${esc(e.task||'(no task)')}</td>${p.users.length?`<td>${esc(e.user)}</td>`:''}</tr>`).join('')}</tbody></table></div>${list.length>12?`<div class="sub">…and ${list.length-12} more.</div>`:''}`:'<div class="empty">No start and end times could be read. Send this log to Claude and the reader can be taught its format.</div>'}
+  ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Time</th><th>Task in log</th>${p.users.length?'<th>User</th>':''}</tr></thead><tbody>${list.slice(0,12).map(e=>`<tr class="${e.end-e.start>12*36e5?'warn':''}"><td class="nw">${esc(dayLabel(dkey(e.start)))}</td><td class="nw">${hm(e.start)}</td><td class="nw">${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1 day)':''}</td><td class="r nw">${dur(e.end-e.start)}</td><td>${esc(e.task||'(no task)')}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</td>${p.users.length?`<td>${esc(e.user)}</td>`:''}</tr>`).join('')}</tbody></table></div>${list.length>12?`<div class="sub">…and ${list.length-12} more.</div>`:''}`:'<div class="empty">No start and end times could be read. Send this log to Claude and the reader can be taught its format.</div>'}
   ${p.skipped.length?`<details style="margin-top:10px"><summary>${p.skipped.length} line${p.skipped.length===1?'':'s'} not used</summary><ul class="skip">${p.skipped.slice(0,200).map(s=>`<li>${esc(s.why)}: <code>${esc(s.line.slice(0,140))}</code></li>`).join('')}</ul></details>`:''}
   <div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="pri" id="pAdd"${list.length-dup?'':' disabled'}>Add ${list.length-dup} entr${list.length-dup===1?'y':'ies'}</button><button id="pCancel">Cancel</button></div></section>`;
-  const pu=$('#pUser');if(pu)pu.onchange=()=>{p.user=pu.value;renderPreview()};
+  const pu=$('#pUser');if(pu)pu.onchange=()=>{p.user=pu.value;renderPreview()};const opt=()=>({mode:$('#pMode').value,gap:+(($('#pGap')||{}).value||p.gap||15)});if($('#pMode'))$('#pMode').onchange=()=>readLog(pendingText.src,p.fname,opt());if($('#pGap'))$('#pGap').onchange=()=>readLog(pendingText.src,p.fname,opt());
   $('#pCancel').onclick=()=>{pending=null;renderPreview()};
-  $('#pAdd').onclick=()=>{const add=list.filter(e=>!keys.has(e.start+'|'+e.end+'|'+e.task)).map(e=>({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname}));
-    pending=null;renderPreview();putMany(add);view.range='all';toast(add.length+' entries added from the log',()=>delMany(add.map(e=>e.id)))}}
+  $('#pAdd').onclick=()=>{const add=list.filter(e=>!keys.has(e.start+'|'+e.end+'|'+e.task)).map(e=>({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname,...(p.apps&&p.apps[e.task]?{app:p.apps[e.task]}:{})}));
+    if(p.user&&!S.meta.userId)S.meta.userId=p.user;if(p.sage){S.meta.aliases={...(S.meta.aliases||{})};for(const e of add){const pl=plain(e.task,e.app);if(pl&&!S.meta.aliases[e.task])S.meta.aliases[e.task]=pl[0]}}
+    pending=null;renderPreview();putMany(add);putMeta();view.range='all';toast(add.length+' entries added from the log',()=>delMany(add.map(e=>e.id)))}}
 $('#pick').onclick=()=>$('#file').click();$('#upBtn').onclick=()=>$('#file').click();
-$('#file').onchange=async ev=>{const f=ev.target.files[0];if(f)readLog(await f.text(),f.name);ev.target.value=''};
+async function openFile(f){if(!f)return;
+  if(/\.(xls|xlsx|xlsm|xlsb|ods)$/i.test(f.name)){try{if(!window.XLSX){toast('Opening spreadsheet…');await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+      const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c)));readLog({rows},f.name)}
+    catch(e){toast('Could not open that spreadsheet. Save it as CSV and upload that instead.')}return}
+  readLog(await f.text(),f.name)}
+$('#file').onchange=async ev=>{await openFile(ev.target.files[0]);ev.target.value=''};
 $('#pasteGo').onclick=()=>{const t=$('#paste').value;if(t.trim())readLog(t,'Pasted text')};
 const dz=$('#drop');
 document.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)dz.classList.remove('over')});
-document.addEventListener('drop',async e=>{e.preventDefault();dz.classList.remove('over');const f=e.dataTransfer.files[0];if(f)readLog(await f.text(),f.name)});
-$('#dayfirst').onchange=()=>{S.meta.dayFirst=$('#dayfirst').value==='1';putMeta();if(pendingText)readLog(pendingText.text,pendingText.fname)};
+document.addEventListener('drop',async e=>{e.preventDefault();dz.classList.remove('over');openFile(e.dataTransfer.files[0])});
+$('#dayfirst').onchange=()=>{S.meta.dayFirst=$('#dayfirst').value==='1';putMeta();if(pendingText)readLog(pendingText.src,pendingText.fname,pending&&pending.sage?{mode:pending.mode,gap:pending.gap}:null)};
 
 /* ---------- timer & ids ---------- */
 $('#tbtn').onclick=()=>{const r=S.meta.running;
@@ -407,8 +506,8 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
     return`<div class="day"><div class="dh"><h3>${esc(dayLabel(k,true))}</h3><span>${dur(dt)}</span></div><div class="track">${segs}</div><div class="ticks">${tk}</div>
     <div class="scroll"><table class="stack">${head}<tbody>${es.map(e=>editing===e.id?editRow(e,multi):viewRow(e,col,multi,demo)).join('')}</tbody></table></div></div>`}).join('');
   // names table
-  const stats={};for(const e of all.length?all:list){const s=stats[e.task]=stats[e.task]||{n:0,ms:0};s.n++;s.ms+=e.end-e.start}
-  $('#names').innerHTML=Object.keys(stats).sort((a,b)=>stats[b].ms-stats[a].ms).map(t=>`<tr><td data-l="Name in log">${esc(t||'(no task)')}</td><td data-l="Client name"><input data-raw="${esc(t)}" value="${esc((S.meta.aliases||{})[t]||'')}" placeholder="${esc(t||'(no task)')}" aria-label="Client name for ${esc(t)}"${demo?' disabled':''}></td><td class="r" data-l="Entries">${stats[t].n}</td><td class="r nw" data-l="Hours">${hrs(stats[t].ms)}</td></tr>`).join('')||'<tr><td colspan="4" class="sub">Task names appear here once you have entries.</td></tr>';
+  const stats={};for(const e of all.length?all:list){const s=stats[e.task]=stats[e.task]||{n:0,ms:0,app:''};s.n++;s.ms+=e.end-e.start;if(e.app)s.app=e.app}
+  $('#names').innerHTML=Object.keys(stats).sort((a,b)=>stats[b].ms-stats[a].ms).map(t=>`<tr><td data-l="Name in log">${esc(t||'(no task)')}</td><td data-l="Meaning">${(pl=>pl?`<b>${esc(pl[0])}</b><span class="note">${esc(pl[1])}</span>${!demo&&((S.meta.aliases||{})[t]||'')!==pl[0]?`<button class="sm" data-plain="${esc(t)}" data-v="${esc(pl[0])}" style="margin-top:6px">Use this name</button>`:''}`:'<span class="sub">Not in the Sage glossary</span>')(plain(t,stats[t].app))}</td><td data-l="Client name"><input data-raw="${esc(t)}" value="${esc((S.meta.aliases||{})[t]||'')}" placeholder="${esc(t||'(no task)')}" aria-label="Client name for ${esc(t)}"${demo?' disabled':''}></td><td class="r" data-l="Entries">${stats[t].n}</td><td class="r nw" data-l="Hours">${hrs(stats[t].ms)}</td></tr>`).join('')||'<tr><td colspan="5" class="sub">Task names appear here once you have entries.</td></tr>';
   $('#repText').value=report(list,demo)}
 function viewRow(e,col,multi,demo){const renamed=nm(e.task)!==(e.task||'(no task)');
   return`<tr data-id="${esc(e.id)}"><td class="nw" data-l="Time">${hm(e.start)} – ${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1)':''}</td><td class="r nw" data-l="Length">${dur(e.end-e.start)}</td>
@@ -427,6 +526,7 @@ $('#days').addEventListener('click',ev=>{const b=ev.target.closest('button[data-
   else if(b.dataset.act==='del'){const copy={...e};delEntry(id);toast('Entry deleted',()=>putEntry(copy))}
   else if(b.dataset.act==='save'){const d=$('#eDate').value;let s=fromKey(d,$('#eStart').value),en=fromKey(d,$('#eEnd').value);if(en<=s)en+=DAY;
     editing=null;putEntry({...e,start:s,end:en,task:$('#eTask').value.trim(),user:$('#eUser').value.trim(),note:$('#eNote').value.trim()})}});
+$('#names').addEventListener('click',ev=>{const b=ev.target.closest('button[data-plain]');if(!b)return;S.meta.aliases={...(S.meta.aliases||{}),[b.dataset.plain]:b.dataset.v};putMeta()});
 $('#names').addEventListener('change',ev=>{const i=ev.target.closest('input[data-raw]');if(!i)return;S.meta.aliases={...(S.meta.aliases||{})};const v=i.value.trim();if(v)S.meta.aliases[i.dataset.raw]=v;else delete S.meta.aliases[i.dataset.raw];putMeta()});
 $('#ranges').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;view.range=b.dataset.r;render()});
 $('#from').onchange=()=>{view.from=$('#from').value;render()};$('#to').onchange=()=>{view.to=$('#to').value;render()};
