@@ -171,7 +171,7 @@ textarea{width:100%;min-height:120px}
     <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>In the log</th><th>Plain meaning</th></tr></thead><tbody>
     <tr><td data-l="In the log">Message “Start”</td><td data-l="Meaning">A screen (the Task column) was opened.</td></tr>
     <tr><td data-l="In the log">Message “End”</td><td data-l="Meaning">The screen was finished and closed normally.</td></tr>
-    <tr><td data-l="In the log">Message “Cancelled”</td><td data-l="Meaning">The screen was closed without finishing (nothing saved or run).</td></tr>
+    <tr><td data-l="In the log">Message “Cancelled”</td><td data-l="Meaning">The screen was opened, then closed without running it. It is not work done, so imports leave these out.</td></tr>
     <tr><td data-l="In the log">“Start Accounts Payable 25.2.1. …”</td><td data-l="Meaning">A whole program was opened (25.2.1 is the Sage version); “End Accounts Payable” means it was closed.</td></tr>
     <tr><td data-l="In the log">“User account … successfully logged in”</td><td data-l="Meaning">The person signed in to Sage. “Updating login information” and “Login information updated” are part of the same sign-in.</td></tr>
     <tr><td data-l="In the log">“The user … has logged out”</td><td data-l="Meaning">One Sage window or program closed. It appears many times, because each screen runs in its own window; it does not always mean the person left.</td></tr>
@@ -359,6 +359,7 @@ function plain(raw,app){const r=String(raw||'').trim();if(!r)return null;
   const byName=Object.values(PROG).find(p=>p[0].toLowerCase()===r.toLowerCase());if(byName)return[byName[1],byName[2]];
   const parts=r.split(' + ');if(parts.length>1){const pp=parts.map(x=>Object.values(PROG).find(p=>p[0]===x));if(pp.every(Boolean))return[pp.map(p=>p[1]).join(' + '),pp.map(p=>p[2]).join('; ')]}
   return null}
+const prog0=a=>(PROG[a]&&PROG[a][0])||a||'';
 function isSage(rows){if(!rows||rows.length<2)return false;const h=rows[0].map(hnorm);return h.includes('message')&&h.includes('task')&&(h.includes('datecreated')||h.includes('date'))&&(h.includes('username')||h.includes('user'))&&h.includes('application')}
 const MODES=[['sessions','Work sessions (activity grouped; long gaps split them)'],['tasks','Each task screen (opened to finished)'],['programs','Each program (opened to closed)'],['logins','Signed in to signed out']];
 function parseSage(rows,df,opt){const h=rows[0].map(hnorm);const ix=(...n)=>{for(const k of n){const i=h.indexOf(k);if(i>=0)return i}return-1};
@@ -371,10 +372,11 @@ function parseSage(rows,df,opt){const h=rows[0].map(hnorm);const ix=(...n)=>{for
   const sysApp=a=>/^(desktop|systemadministrator)$/i.test(a);const isTask=e=>e.task&&e.task!=='Security'&&/^(Start|End|Cancelled)$/i.test(e.msg);
   const pl=(t,a)=>{const p=plain(t,a);return p?p[0]:t};
   const mode=opt.mode||'sessions',gap=(opt.gap||15)*60000;
-  if(mode==='tasks'){const open={};for(const e of ev){if(!isTask(e))continue;const k=e.user+'|'+e.app+'|'+tbase(e.task);
-      if(/^start$/i.test(e.msg))(open[k]=open[k]||[]).push(e);else{const o=(open[k]||[]).shift();if(!o){skipped.push({line:hm(e.t)+' '+e.user+' '+e.task+' '+e.msg,why:'finished with no start in this log'});continue}
-        apps[tbase(o.task)]=e.app;out.push({start:o.t,end:Math.max(e.t,o.t+1000),task:tbase(o.task),user:e.user,note:[prog(e.app),e.co,/cancel/i.test(e.msg)?'closed without finishing (Cancelled)':''].filter(Boolean).join(' · ')})}}
-    for(const q of Object.values(open))for(const o of q)skipped.push({line:hm(o.t)+' '+o.user+' '+o.task,why:'opened but never finished in this log'})}
+  const pairs=[],stillOpen=[],orphans=[];let canc=new Set(),runningS=new Set();{const open={};for(const e of ev){if(!isTask(e))continue;const k=e.user+'|'+e.app+'|'+tbase(e.task);
+      if(/^start$/i.test(e.msg))(open[k]=open[k]||[]).push(e);else{const q=open[k]||[];let ix=q.findIndex(o=>o.pid&&o.pid===e.pid);if(ix<0)ix=0;const o=q.splice(ix,1)[0];if(o)pairs.push([o,e]);else orphans.push(e)}}
+    canc=new Set(pairs.filter(([o,e])=>/cancel/i.test(e.msg)).map(([o])=>o));runningS=new Set(Object.values(open).flat());const last=ev.length?ev[ev.length-1].t:0;for(const q of Object.values(open))for(const o of q)stillOpen.push({start:o.t,task:tbase(o.task),user:o.user,app:o.app,co:o.co,logEnd:last})}
+  if(mode==='tasks'){for(const[o,e]of pairs){if(/cancel/i.test(e.msg)){skipped.push({line:hm(o.t)+' '+o.user+' '+o.task,why:'cancelled, not run'});continue}apps[tbase(o.task)]=e.app;out.push({start:o.t,end:Math.max(e.t,o.t+1000),task:tbase(o.task),user:e.user,note:[prog(e.app),e.co,/cancel/i.test(e.msg)?'opened but not run (Cancelled)':''].filter(Boolean).join(' · '),...(/cancel/i.test(e.msg)?{cancelled:true}:{})})}
+    for(const e of orphans)skipped.push({line:hm(e.t)+' '+e.user+' '+e.task+' '+e.msg,why:'finished with no start in this log'})}
   else if(mode==='programs'){const open={};for(const e of ev){if(e.task||sysApp(e.app))continue;const m=e.msg.match(/^(Start|End)\b/);if(!m)continue;const k=e.user+'|'+e.app;
       if(m[1]==='Start')(open[k]=open[k]||[]).push(e);else{const o=(open[k]||[]).shift();if(!o)continue;
         const used=[...new Set(ev.filter(x=>x.user===e.user&&x.app===e.app&&isTask(x)&&x.t>=o.t&&x.t<=e.t).map(x=>pl(x.task,x.app)))];
@@ -388,12 +390,12 @@ function parseSage(rows,df,opt){const h=rows[0].map(hnorm);const ix=(...n)=>{for
   else{const by={};for(const e of ev)(by[e.user]=by[e.user]||[]).push(e);
     for(const[u,es]of Object.entries(by)){let blk=[es[0]];const flush=()=>{const a=blk[0].t,b=blk[blk.length-1].t;
         if(b-a<60000&&blk.every(x=>!isTask(x))){skipped.push({line:hm(a)+' '+u+' '+blk[0].msg,why:'sign-in or sign-out with no work around it'});return}
-        const cnt={},ap={};for(const x of blk){if(x.app&&!sysApp(x.app))ap[x.app]=(ap[x.app]||0)+1;if(isTask(x)&&/^start$/i.test(x.msg)){const k=pl(x.task,x.app);cnt[k]=(cnt[k]||0)+1}}
+        const cnt={},ap={};for(const x of blk){if(x.app&&!sysApp(x.app))ap[x.app]=(ap[x.app]||0)+1;if(isTask(x)&&/^start$/i.test(x.msg)&&!canc.has(x)){const k=pl(x.task,x.app)+(runningS.has(x)?' (still running)':'');cnt[k]=(cnt[k]||0)+1}}
         const main=Object.keys(ap).map(prog).sort();const cos=[...new Set(blk.map(x=>x.co).filter(Boolean))];
         const det=Object.entries(cnt).map(([k,n])=>k+(n>1?' ×'+n:'')).join(', ');
         out.push({start:a,end:Math.max(b,a+60000),task:main.length?main.join(' + '):'Logged in, no program activity',user:u,note:[cos.join(', '),det].filter(Boolean).join(' · ')})};
       for(const e of es.slice(1)){if(e.t-blk[blk.length-1].t>gap){flush();blk=[]}blk.push(e)}flush()}}
-  out.sort((a,b)=>a.start-b.start);return{out,skipped,apps,fmt:'Sage 300 CRE log',sage:true,mode,gap:gap/60000,users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
+  out.sort((a,b)=>a.start-b.start);return{out,skipped,apps,stillOpen,fmt:'Sage 300 CRE log',sage:true,mode,gap:gap/60000,users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
 function parseLog(src,df,opt){const out=[],evs=[],skipped=[];opt=opt||{};
   if(src.rows){const r=src.rows.filter(x=>x.some(c=>String(c??'').trim()));if(isSage(r))return parseSage(r,df,opt);
     if(r.length>1&&parseTable(r,df,out,evs,skipped)){pair(evs,out,skipped);out.sort((a,b)=>a.start-b.start);return{out,skipped,fmt:'spreadsheet',users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
@@ -419,7 +421,8 @@ function readLog(src,fname,opt){if(typeof src==='string')src={text:src};const ke
 function renderPreview(){const p=pending,el=$('#preview');if(!p){el.innerHTML='';return}
   const K=e=>e.start+'|'+e.end+'|'+e.task;const skip=new Set(S.meta.skipTasks||[]);const minMs=(S.meta.minMins||0)*60000;p.tog=p.tog||{};
   const list=p.out.filter(e=>!p.user||e.user===p.user);
-  const keys=new Set(Object.values(S.entries).filter(e=>(e.client||'')===(S.meta.client||'')||!e.client).map(K));
+  const mineE=Object.values(S.entries).filter(e=>(e.client||'')===(S.meta.client||'')||!e.client);const keys=new Set(mineE.map(K));const ST=new Set(mineE.filter(e=>e.fromLog).map(e=>e.start+'|'+e.task));for(const e of list)if(ST.has(e.start+'|'+e.task))keys.add(K(e));
+  const run=S.meta.running,onTimer=e=>run&&run.fromLog&&run.start===e.start&&run.task===e.task;
   const why=e=>keys.has(K(e))?'already added':skip.has(e.task)?'always left out':e.end-e.start<minMs?'too short':'';
   const on=e=>!keys.has(K(e))&&(K(e) in p.tog?p.tog[K(e)]:!why(e));
   const picked=list.filter(on),tot=picked.reduce((a,e)=>a+e.end-e.start,0),dup=list.filter(e=>keys.has(K(e))).length;
@@ -430,17 +433,25 @@ function renderPreview(){const p=pending,el=$('#preview');if(!p){el.innerHTML=''
   <div class="ids" style="margin-bottom:10px">${p.users.length?`<div><label for="pUser">Log has user IDs. Add entries for</label><select id="pUser"><option value="">Everyone in the log</option>${p.users.map(u=>`<option${u===p.user?' selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}
   <div><label for="pMin">Untick sessions shorter than</label><select id="pMin">${[0,1,2,5,10,15].map(m=>`<option value="${m}"${m===(S.meta.minMins||0)?' selected':''}>${m?m+' minute'+(m>1?'s':''):'Keep all lengths'}</option>`).join('')}</select></div></div>
   ${list.length?`<div class="acts" style="justify-content:flex-start;margin-bottom:6px"><button class="sm" id="pAll">Tick all</button><button class="sm" id="pNone">Untick all</button></div>
-  <div class="scroll" style="max-height:460px;overflow-y:auto"><table class="stack"><thead><tr><th><span class="sr">Include</span></th><th>Day</th><th>Start</th><th>End</th><th class="r">Time</th><th>Task</th>${p.users.length?'<th>User</th>':''}</tr></thead><tbody>${list.map((e,i)=>{const w=why(e),dupe=keys.has(K(e));return`<tr class="${on(e)?'':'off'} ${e.end-e.start>12*36e5?'warn':''}"><td data-l="Include"><input type="checkbox" class="pick" data-k="${esc(K(e))}" aria-label="Include this session"${on(e)?' checked':''}${dupe?' disabled':''}>${w?`<span class="tag" style="margin-left:6px">${w}</span>`:''}</td><td class="nw" data-l="Day">${esc(dayLabel(dkey(e.start)))}</td><td class="nw" data-l="Start">${hm(e.start)}</td><td class="nw" data-l="End">${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1 day)':''}</td><td class="r nw" data-l="Time">${dur(e.end-e.start)}</td><td data-l="Task"><span>${esc(nm(e.task)!==e.task?nm(e.task):(p.sage&&plain(e.task,(p.apps||{})[e.task])||[e.task||'(no task)'])[0])}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</span></td>${p.users.length?`<td data-l="User">${esc(e.user)}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No start and end times could be read. Send this log to Claude and the reader can be taught its format.</div>'}
+  <div class="scroll" style="max-height:460px;overflow-y:auto"><table class="stack"><thead><tr><th><span class="sr">Include</span></th><th>Day</th><th>Start</th><th>End</th><th class="r">Time</th><th>Task</th>${p.users.length?'<th>User</th>':''}</tr></thead><tbody>${list.map((e,i)=>{const w=why(e),dupe=keys.has(K(e));return`<tr class="${on(e)?'':'off'} ${e.end-e.start>12*36e5?'warn':''}"><td data-l="Include"><input type="checkbox" class="pick" data-k="${esc(K(e))}" aria-label="Include this session"${on(e)?' checked':''}${dupe?' disabled':''}>${w?`<span class="tag" style="margin-left:6px">${w}</span>`:''}${onTimer(e)?'<span class="tag" style="margin-left:6px">finished; replaces your timer</span>':''}</td><td class="nw" data-l="Day">${esc(dayLabel(dkey(e.start)))}</td><td class="nw" data-l="Start">${hm(e.start)}</td><td class="nw" data-l="End">${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1 day)':''}</td><td class="r nw" data-l="Time">${dur(e.end-e.start)}</td><td data-l="Task"><span>${esc(nm(e.task)!==e.task?nm(e.task):(p.sage&&plain(e.task,(p.apps||{})[e.task])||[e.task||'(no task)'])[0])}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</span></td>${p.users.length?`<td data-l="User">${esc(e.user)}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No start and end times could be read. Send this log to Claude and the reader can be taught its format.</div>'}
+  ${(()=>{const so=(p.stillOpen||[]).filter(o=>!p.user||o.user===p.user);if(!so.length)return'';return`<div class="card" style="margin-top:14px;border-color:var(--blue)"><h2 style="font-size:18px">Still running when this log was exported</h2>
+    <div class="sub" style="margin-bottom:8px">These were started but have no End or Cancelled line yet, so they have no end time. Put one on the timer and it keeps counting from its real start; stop the timer when it finishes.</div>
+    ${so.map((o,i)=>{const pl=plain(o.task,o.app);const isRun=run&&run.fromLog&&run.start===o.start&&run.task===o.task;return`<div class="trow" style="padding:8px 0;border-top:1px solid var(--line);align-items:center"><div><b>${esc(pl?pl[0]:o.task)}</b><span class="note">${esc([prog0(o.app),o.co,o.user].filter(Boolean).join(' · '))} · started ${hm(o.start)} · running at least ${dur(o.logEnd-o.start)} when the log ends (${hm(o.logEnd)})</span></div>${isRun?'<span class="tag">On your timer now</span>':run?'<span class="sub">Stop the current timer first</span>':`<button class="sm pri" data-cont="${i}">Continue on the timer</button>`}</div>`}).join('')}</div>`})()}
   ${p.skipped.length?`<details style="margin-top:10px"><summary>${p.skipped.length} line${p.skipped.length===1?'':'s'} not used</summary><ul class="skip">${p.skipped.slice(0,200).map(s=>`<li>${esc(s.why)}: <code>${esc(s.line.slice(0,140))}</code></li>`).join('')}</ul></details>`:''}
   <div class="acts" style="justify-content:flex-start;margin-top:14px;align-items:center"><button class="pri" id="pAdd"${picked.length?'':' disabled'}>Add ${picked.length} entr${picked.length===1?'y':'ies'} · ${dur(tot)}</button><button id="pCancel">Cancel</button>${list.length-dup-picked.length>0?`<span class="sub">${list.length-dup-picked.length} left out</span>`:''}</div></section>`;
   const pu=$('#pUser');if(pu)pu.onchange=()=>{p.user=pu.value;renderPreview()};const opt=()=>({mode:$('#pMode').value,gap:+(($('#pGap')||{}).value||p.gap||15)});if($('#pMode'))$('#pMode').onchange=()=>readLog(pendingText.src,p.fname,opt());if($('#pGap'))$('#pGap').onchange=()=>readLog(pendingText.src,p.fname,opt());
   $('#pMin').onchange=()=>{S.meta.minMins=+$('#pMin').value;p.tog={};putMeta();renderPreview()};
   el.querySelectorAll('.pick').forEach(c=>c.onchange=()=>{p.tog[c.dataset.k]=c.checked;renderPreview()});
   if($('#pAll'))$('#pAll').onclick=()=>{list.forEach(e=>p.tog[K(e)]=true);renderPreview()};if($('#pNone'))$('#pNone').onclick=()=>{list.forEach(e=>p.tog[K(e)]=false);renderPreview()};
+  el.querySelectorAll('button[data-cont]').forEach(b=>b.onclick=()=>{const o=(p.stillOpen||[]).filter(o=>!p.user||o.user===p.user)[+b.dataset.cont];if(!o||S.meta.running)return;
+    S.meta.running={task:o.task,start:o.start,client:S.meta.client||'',fromLog:true,app:o.app,note:[prog0(o.app),o.co,'started in the Sage log; finished on the timer'].filter(Boolean).join(' · ')};
+    if(p.sage){S.meta.aliases={...(S.meta.aliases||{})};const pl=plain(o.task,o.app);if(pl&&!S.meta.aliases[o.task])S.meta.aliases[o.task]=pl[0]}
+    putMeta();renderPreview();toast('Timer running since '+hm(o.start)+'. Press Stop when it finishes.');$('#timerBox').scrollIntoView({behavior:'smooth',block:'center'})});
   $('#pCancel').onclick=()=>{pending=null;renderPreview()};
   $('#pAdd').onclick=()=>{const add=picked.map(e=>({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname,client:S.meta.client||'',...(p.apps&&p.apps[e.task]?{app:p.apps[e.task]}:{})}));
     if(p.user&&!S.meta.userId){S.meta.userId=p.user;S.meta.clientIds={...(S.meta.clientIds||{}),[S.meta.client||'']:p.user}}if(p.sage){S.meta.aliases={...(S.meta.aliases||{})};for(const e of add){const pl=plain(e.task,e.app);if(pl&&!S.meta.aliases[e.task])S.meta.aliases[e.task]=pl[0]}}
-    pending=null;renderPreview();putMany(add);putMeta();view.range='all';toast(add.length+' entries added from the log',()=>delMany(add.map(e=>e.id)))}}
+    let stopped=false;const rr=S.meta.running;if(rr&&rr.fromLog&&list.some(e=>e.start===rr.start&&e.task===rr.task)){const e=list.find(e=>e.start===rr.start&&e.task===rr.task);if(!add.some(a=>a.start===e.start&&a.task===e.task))add.push({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname,client:rr.client||S.meta.client||'',fromLog:true,app:rr.app});S.meta.running=null;stopped=true}
+    add.forEach(a=>a.fromLog=true);pending=null;renderPreview();putMany(add);putMeta();view.range='all';toast(add.length+' entries added from the log'+(stopped?'. The log now shows when the running task finished, so the timer was stopped.':''),()=>delMany(add.map(e=>e.id)))}}
 $('#pick').onclick=()=>$('#file').click();$('#upBtn').onclick=()=>$('#file').click();
 async function openFile(f){if(!f)return;
   if(/\.(xls|xlsx|xlsm|xlsb|ods)$/i.test(f.name)){try{if(!window.XLSX){toast('Opening spreadsheet…');await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
@@ -458,7 +469,7 @@ $('#dayfirst').onchange=()=>{S.meta.dayFirst=$('#dayfirst').value==='1';putMeta(
 
 /* ---------- timer & ids ---------- */
 $('#tbtn').onclick=()=>{const r=S.meta.running;
-  if(r){const e={id:newId(),start:r.start,end:Date.now(),task:r.task,user:'',note:'',src:'timer',client:r.client||S.meta.client||''};S.meta.running=null;putMeta();putEntry(e);toast('Saved '+dur(e.end-e.start)+' on '+nm(e.task),()=>{delEntry(e.id);S.meta.running=r;putMeta()})}
+  if(r){const e={id:newId(),start:r.start,end:Date.now(),task:r.task,user:'',note:r.note||'',src:'timer',client:r.client||S.meta.client||'',...(r.fromLog?{fromLog:true,app:r.app}:{})};S.meta.running=null;putMeta();putEntry(e);toast('Saved '+dur(e.end-e.start)+' on '+nm(e.task),()=>{delEntry(e.id);S.meta.running=r;putMeta()})}
   else{const task=$('#ttask').value.trim();if(!task){$('#ttask').focus();$('#now').textContent='Type a task name first.';return}S.meta.running={task,start:Date.now(),client:S.meta.client||''};putMeta()}};
 $('#tswitch').onclick=()=>{const r=S.meta.running,task=$('#ttask').value.trim();if(!r||!task||task===r.task)return;const now=Date.now();putEntry({id:newId(),start:r.start,end:now,task:r.task,user:'',note:'',src:'timer',client:r.client||S.meta.client||''});S.meta.running={task,start:now,client:S.meta.client||''};putMeta()};
 $('#ttask').oninput=()=>{const r=S.meta.running;$('#tswitch').hidden=!r||!$('#ttask').value.trim()||$('#ttask').value.trim()===r.task};
@@ -499,7 +510,7 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
   uf.innerHTML='<option value="">All user IDs</option>'+users.map(u=>`<option${u===view.user?' selected':''}>${esc(u)}</option>`).join('');
   for(const i of [...sel])if(!S.entries[i])sel.delete(i);{const n=[...sel].length;$('#rmSel').hidden=!n;$('#clrSel').hidden=!n;if(n){const ms=[...sel].reduce((a,i)=>a+S.entries[i].end-S.entries[i].start,0);$('#rmSel').textContent='Remove '+n+' selected ('+dur(ms)+')'}}
   const r=S.meta.running;$('#timerBox').classList.toggle('run',!!r);$('#tbtn').textContent=r?'Stop':'Start';
-  $('#now').textContent=r?'Working on '+nm(r.task)+' since '+hm(r.start):'Timer stopped. Name the task and press Start.';
+  $('#now').textContent=r?'Timing: '+nm(r.task)+' · started '+(dkey(r.start)!==dkey(Date.now())?dayLabel(dkey(r.start))+' ':'')+hm(r.start)+(r.fromLog?' (from the log)':''):'Timer stopped. Name the task and press Start.';
   if(r&&document.activeElement!==$('#ttask')&&!$('#ttask').value)$('#ttask').value=r.task;$('#tswitch').hidden=!r||!$('#ttask').value.trim()||$('#ttask').value.trim()===r.task;tick();
   const tasks=[...new Set([...all,...(demo?list:[])].map(e=>e.task))];$('#tasklist').innerHTML=[...new Set(tasks.map(nm))].map(t=>`<option value="${esc(t)}">`).join('');
   // colours by total time
