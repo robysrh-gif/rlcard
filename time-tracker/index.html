@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client time log</title>
-<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report or a PDF to attach to an invoice grouped by day, billed in quarter hours with a total to bill. Looks like a gonzo ink sketchbook: aged paper, scratchy black ink borders, blood-red and ochre ink splatters, wild marker headings and a typewriter timer, with coloured day lines like a punch clock.">
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report or a PDF to attach to an invoice grouped by day, billed in quarter hours with a total to bill. Can pull tickets assigned to you from Outlook to time them. Looks like a gonzo ink sketchbook: aged paper, scratchy black ink borders, blood-red and ochre ink splatters, wild marker headings and a typewriter timer, with coloured day lines like a punch clock.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
@@ -120,6 +120,10 @@ label{font-weight:400;font-size:14px;letter-spacing:.02em}
 .timer::after{content:"";position:absolute;inset:-3px;border:3px solid var(--ink);filter:url(#rough);pointer-events:none;border-radius:4px}
 .timer button{color:var(--red);background:#f5eedd;border:2px solid #141110}
 .timer button.ghost{background:transparent;color:#fff;border-color:#fff}
+.tickrow select{width:100%;border:2px solid #fff6;background:#0000002a;color:#fff;border-radius:0}
+.tickrow select option{color:#141110;background:#f5eedd}
+.tkmsg{font-size:14px;color:#f8e2e2;min-height:0}.tkmsg:empty{display:none}
+.tkmsg button{min-height:32px;padding:3px 10px;font-size:13px;margin-left:8px}
 .trow input{border:2px solid #fff6;background:#0000002a}
 .btot{background:var(--ink);color:var(--bg);transform:rotate(.5deg);box-shadow:6px 6px 0 var(--red)}
 .sum{transform:rotate(.4deg);background:light-dark(#f7f1e3,#211b15)}
@@ -166,6 +170,11 @@ tr.sel td{background:color-mix(in srgb,var(--ochre) 22%,transparent)}
         <div><label for="ttask">Task</label><input id="ttask" list="tasklist" placeholder="What are you working on?" autocomplete="off"></div>
         <button id="tbtn" type="button">Start</button>
         <button id="tswitch" type="button" class="ghost" hidden>Switch task</button>
+      </div>
+      <div class="tickrow" id="tickRow" hidden>
+        <label for="tpick">Or pick a ticket assigned to you</label>
+        <select id="tpick"><option value="">Loading your tickets…</option></select>
+        <div class="tkmsg" id="tkMsg"></div>
       </div>
     </section>
     <section class="sum" aria-label="Totals">
@@ -555,10 +564,44 @@ $('#tswitch').onclick=()=>{const r=S.meta.running,task=$('#ttask').value.trim();
 $('#ttask').oninput=()=>{const r=S.meta.running;$('#tswitch').hidden=!r||!$('#ttask').value.trim()||$('#ttask').value.trim()===r.task};
 function tick(){const r=S.meta.running;const ms=r?Date.now()-r.start:0;const s=Math.floor(ms/1000);$('#clock').textContent=Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)}
 setInterval(tick,1000);
+/* ---------- tickets assigned to you (Outlook, through Microsoft 365) ---------- */
+let TK=[];
+const TKARGS={sender:'customerservice@alliance-sg.com',query:'"Status: Assigned"',afterDateTime:'30 days ago',limit:25};
+function parseTickets(res){const items=[];for(const b of (res&&res.content)||[]){if(b&&b.type==='text'){try{items.push(JSON.parse(b.text))}catch(e){}}}
+  if(!items.length&&Array.isArray(res&&res.payload))items.push(...res.payload);
+  const by=new Map();for(const m of items){if(!m||!m.subject)continue;const sm=m.summary||'';
+    const tk=/Ticket\s*#\s*(\d+)/i.exec(m.subject)||/Ticket #:\s*(\d+)/i.exec(sm);if(!tk)continue;
+    const grab=k=>{const r=new RegExp(k+':\\s*(.*?)(\\s{2,}|$)').exec(sm);return r?r[1].trim():''};
+    const parts=m.subject.split('/');const row={ticket:tk[1],title:(parts.length>3?parts.slice(3).join('/'):m.subject).trim(),company:grab('Company'),contact:grab('Contact'),received:Date.parse(m.receivedDateTime)||0};
+    const o=by.get(row.ticket);if(!o||row.received>o.received)by.set(row.ticket,row)}
+  return[...by.values()].sort((a,b)=>b.received-a.received)}
+function fillTickets(){const sel=$('#tpick');const keep=sel.value;
+  sel.innerHTML='<option value="">'+(TK.length?'Choose a ticket…':'No tickets assigned to you in the last 30 days')+'</option>'+TK.map(t=>`<option value="${esc(t.ticket)}">#${esc(t.ticket)} · ${esc(t.company||'')} · ${esc(t.title)}</option>`).join('');
+  if(TK.some(t=>t.ticket===keep))sel.value=keep}
+function matchClient(company){if(!company)return S.meta.client||'';const norm=x=>x.toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\b(inc|co|llc|ltd|corp|company|of|the|and)\b/g,' ').replace(/\s+/g,' ').trim();
+  const c=norm(company);const known=[...new Set([...Object.keys(S.meta.clientIds||{}),...Object.values(S.entries).map(e=>e.client||'')].filter(Boolean))];
+  return known.find(k=>{const n=norm(k);return n&&(n===c||c.startsWith(n)||n.startsWith(c)||n.split(' ')[0]===c.split(' ')[0])})||company}
+$('#tpick').onchange=()=>{const t=TK.find(x=>x.ticket===$('#tpick').value);if(!t)return;
+  const cl=matchClient(t.company);if(cl&&cl!==(S.meta.client||'')){$('#client').value=cl;$('#client').onchange()}
+  $('#ttask').value='Ticket #'+t.ticket+' – '+t.title;$('#ttask').oninput();
+  $('#now').textContent=S.meta.running?'Press Switch task to move the timer to ticket #'+t.ticket+'.':'Ready: press Start to time ticket #'+t.ticket+'.';$('#tbtn').focus()};
+(async()=>{let mcp=null;try{mcp=await claude.use('mcp')}catch(e){}if(!mcp)return;$('#tickRow').hidden=false;
+  const say=(t,btn)=>{const m=$('#tkMsg');m.textContent=t;if(btn){const b=document.createElement('button');b.type='button';b.textContent=btn;b.className='ghost';
+      b.onclick=async()=>{b.disabled=true;try{TK=parseTickets(await mcp.callTool('Microsoft 365','outlook_email_search',TKARGS));m.textContent='';fillTickets()}catch(e){b.disabled=false;m.firstChild.textContent="Couldn't load your tickets just now. "}};m.append(b)}};
+  mcp.watchTool('Microsoft 365','outlook_email_search',TKARGS,ev=>{
+    if(ev.type==='data'){TK=parseTickets(ev.result);say('');fillTickets();return}
+    const c=ev.error&&ev.error.code;
+    if(['needs_reauth','server_not_connected','blocked_by_policy','approval_required','not_in_manifest','selection_required','not_granted','capability_disabled','held_export'].includes(c)){TK=[];fillTickets()}
+    if(c==='needs_reauth')say('Reconnect Microsoft 365 in claude.ai Settings → Connectors to see your tickets.');
+    else if(c==='server_not_connected'||c==='selection_required')say('Add or choose Microsoft 365 in claude.ai Settings → Connectors to see your tickets.');
+    else if(c==='approval_required')say('This page needs your OK to read the ticket emails in Outlook. ','Allow and load');
+    else if(c==='not_in_manifest'||c==='blocked_by_policy')say('Reading your ticket emails is turned off for this page.');
+    else if(c==='held_export'&&ev.error.message)say(ev.error.message);
+    else if(!TK.length)say("Couldn't load your tickets just now. ",'Try again')},{cache:{staleTime:5*60000,gcTime:24*3600000},refetchInterval:10*60000})})();
 $('#client').onchange=()=>{const nc=$('#client').value.trim(),oc=S.meta.client||'';if(nc===oc)return;S.meta.clientIds={...(S.meta.clientIds||{})};
   if(S.meta.userId)S.meta.clientIds[oc]=S.meta.userId;
   if(!oc&&nc)for(const e of Object.values(S.entries))if(!e.client){e.client=nc;putEntry(e)}
-  S.meta.client=nc;S.meta.userId=S.meta.clientIds[nc]||'';view.user='';putMeta();
+  S.meta.client=nc;S.meta.userId=S.meta.clientIds[nc]||'';$('#userid').value=S.meta.userId;view.user='';putMeta();
   toast(nc?(S.meta.userId?'Switched to '+nc+' · user ID '+S.meta.userId:'Switched to '+nc+'. Enter your user ID for this client.'):'No client selected');if(!S.meta.userId)$('#userid').focus()};
 $('#userid').onchange=()=>{S.meta.userId=$('#userid').value.trim();S.meta.clientIds={...(S.meta.clientIds||{}),[S.meta.client||'']:S.meta.userId};putMeta()};
 
