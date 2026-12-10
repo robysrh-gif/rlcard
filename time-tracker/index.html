@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client time log</title>
-<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report grouped by day, billed in quarter hours with a total to bill. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report or a PDF to attach to an invoice grouped by day, billed in quarter hours with a total to bill. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -140,6 +140,7 @@ textarea{width:100%;min-height:120px}
     <button class="sm" id="allc" hidden>All clients</button>
     <button class="sm" id="upBtn">Upload log</button>
     <button class="sm" id="copyRep">Copy report</button>
+    <button class="sm pri" id="dlPdf">Download PDF</button>
     <button class="sm" id="dlCsv">Download CSV</button>
   </div>
   <div class="billbar">
@@ -150,6 +151,7 @@ textarea{width:100%;min-height:120px}
       <option value="entry-near">Round each line to the nearest ¼ hour (at least ¼)</option>
       <option value="none">Exact time, no rounding</option></select></div>
     <div><label for="bRate">Hourly rate (optional)</label><input id="bRate" inputmode="decimal" placeholder="e.g. 125" autocomplete="off"></div>
+    <div><label for="bFrom">Your name or business, for the PDF</label><input id="bFrom" style="width:16em" placeholder="optional" autocomplete="organization"></div>
   </div>
   <div id="days"></div>
   <div id="billTotal"></div>
@@ -557,7 +559,7 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
   if(hi<=lo){lo=8;hi=18}if(hi-lo<6){hi=Math.min(24,lo+6)}const span=(hi-lo)*36e5;
   const groups={};for(const e of list)(groups[dkey(e.start)]=groups[dkey(e.start)]||[]).push(e);
   const multi=users.length>1;
-  const B=billing(list);BL=B;const bc=billCfg();$('#bMode').value=bc.mode;if(document.activeElement!==$('#bRate'))$('#bRate').value=bc.rate||'';
+  const B=billing(list);BL=B;const bc=billCfg();$('#bMode').value=bc.mode;if(document.activeElement!==$('#bRate'))$('#bRate').value=bc.rate||'';if(document.activeElement!==$('#bFrom'))$('#bFrom').value=S.meta.from||'';
   const head=`<thead><tr>${demo?'':'<th><span class="sr">Select</span></th>'}<th>Time</th><th class="r">Length</th>${B.lines?'<th class="r">Billed</th>':''}<th>Task</th>${multi?'<th>User</th>':''}<th>From</th><th></th></tr></thead>`;
   $('#days').innerHTML=(demo?'<div class="demo">These are example entries so you can see the layout. They disappear once you upload a log, start the timer or add time.</div>':'')+
    (!list.length?'<div class="empty">No time in this period. Pick another range, start the timer or upload a log.</div>':'')+
@@ -599,6 +601,7 @@ $('#ranges').addEventListener('click',ev=>{const b=ev.target.closest('button');i
 $('#from').onchange=()=>{view.from=$('#from').value;render()};$('#to').onchange=()=>{view.to=$('#to').value;render()};
 $('#bMode').onchange=()=>{S.meta.bill={...(S.meta.bill||{}),[S.meta.client||'']:{...billCfg(),mode:$('#bMode').value}};putMeta()};
 $('#bRate').onchange=()=>{S.meta.bill={...(S.meta.bill||{}),[S.meta.client||'']:{...billCfg(),rate:$('#bRate').value.trim()}};putMeta()};
+$('#bFrom').onchange=()=>{S.meta.from=$('#bFrom').value.trim();putMeta()};
 $('#allc').onclick=()=>{view.allClients=!view.allClients;render()};
 $('#ufilter').onchange=()=>{view.user=$('#ufilter').value;render()};$('#q').oninput=()=>{view.q=$('#q').value;render()};
 
@@ -625,6 +628,51 @@ async function copy(text,what){try{await navigator.clipboard.writeText(text);toa
 $('#copyRep').onclick=()=>{const{list,demo}=visible();copy(report(list,demo),'Report')};
 $('#dlCsv').onclick=async()=>{const{list}=visible();const text=csv(list);const fn='time-report'+(S.meta.client?'-'+S.meta.client.replace(/[^\w-]+/g,'-'):'')+'-'+dkey(Date.now())+'.csv';
   if(DL){try{await DL.save({filename:fn,data:new Blob([text],{type:'text/csv'})});return}catch(e){}}copy(text,'CSV')};
+
+const lib=src=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+async function makePdf(list,demo){
+  if(!window.jspdf){await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')}
+  if(!window.jspdf.jsPDF.API.autoTable){await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}
+  const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'pt',format:'letter'});
+  const W=doc.internal.pageSize.getWidth(),M=48;const B=billing(list);const rate=money(36e5);
+  const cs=[...new Set(list.map(e=>e.client||S.meta.client||'').filter(Boolean))];
+  const client=cs.length===1?cs[0]:cs.length>1?'All clients':(S.meta.client||'');
+  const ids=view.user?[view.user]:[...new Set(list.map(who).filter(Boolean))];
+  let y=M+6;doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(20);doc.text('Time report'+(demo?' (example)':''),M,y);
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(110);doc.text('Prepared '+new Date().toLocaleDateString([],{month:'long',day:'numeric',year:'numeric'}),W-M,y,{align:'right'});
+  if(S.meta.from){doc.text(S.meta.from,W-M,y+13,{align:'right'})}
+  y+=24;const info=[['Client',client||'–'],['User ID',ids.join(', ')||'–']];
+  if(list.length)info.push(['Period',dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start))]);
+  info.push(['Billing','Quarter hours, '+MODEN[B.mode]+(rate?', '+rate+' per hour':'')]);
+  doc.setFontSize(10);for(const[k,v]of info){doc.setTextColor(110);doc.text(k,M,y);doc.setTextColor(25);doc.text(doc.splitTextToSize(v,W-M*2-70),M+70,y);y+=15}
+  y+=6;
+  const g={};for(const e of list)(g[dkey(e.start)]=g[dkey(e.start)]||[]).push(e);
+  const head=[['Date','Start','End','Task',B.lines?'Worked':'Hours',...(B.lines?['Billed']:[])]];const body=[];
+  for(const k of Object.keys(g).sort()){const es=g[k];es.forEach((e,i)=>{const t=(cs.length>1&&e.client?e.client+': ':'')+nm(e.task)+(e.note?'\n'+e.note:'');
+      body.push([i?'':dayLabel(k),hm(e.start),hm(e.end),t,hrs(e.end-e.start),...(B.lines?[hrs(B.per[e.id])]:[])])});
+    const w=es.reduce((a,e)=>a+e.end-e.start,0);
+    body.push([{content:'Day total: worked '+dur(w)+(B.mode==='none'?'':', billed in quarter hours'),colSpan:4,styles:{fontStyle:'italic',textColor:90,halign:'right'}},
+      ...(B.lines?[{content:hrs(w),styles:{textColor:90}},{content:hrs(B.day[k]),styles:{fontStyle:'bold'}}]:[{content:hrs(B.day[k]),styles:{fontStyle:'bold'}}])].map(c=>Object.assign(c,{styles:{fillColor:[244,244,241],...c.styles}})))}
+  doc.autoTable({startY:y,head,body,margin:{left:M,right:M,bottom:44},theme:'plain',
+    styles:{font:'helvetica',fontSize:9,cellPadding:{top:4,bottom:4,left:4,right:4},textColor:30,lineColor:[225,225,220],lineWidth:{bottom:.5}},
+    headStyles:{fontStyle:'bold',textColor:255,fillColor:[30,30,30],lineWidth:0},
+    columnStyles:{0:{cellWidth:86},1:{cellWidth:52},2:{cellWidth:52},4:{cellWidth:46,halign:'right'},5:{cellWidth:46,halign:'right'}},
+    didParseCell:d=>{if(d.section==='head'&&d.column.index>=4)d.cell.styles.halign='right'}});
+  y=doc.lastAutoTable.finalY+18;const bw=230;
+  if(y+90>doc.internal.pageSize.getHeight()-44){doc.addPage();y=M}
+  const tot=[['Time worked',dur(B.worked)+'  ('+hrs(B.worked)+' h)'],['Hours to bill',qh(B.total)]];if(rate)tot.push(['Rate',rate+' per hour']);
+  doc.setFontSize(10);for(const[k,v]of tot){doc.setTextColor(90);doc.text(k,W-M-bw,y);doc.setTextColor(25);doc.text(v,W-M,y,{align:'right'});y+=15}
+  doc.setFillColor(20,20,20);doc.rect(W-M-bw-8,y-4,bw+8,30,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(12);
+  doc.text('TOTAL TO BILL',W-M-bw,y+15);doc.text(money(B.total)||qh(B.total),W-M-4,y+15,{align:'right'});
+  const n=doc.internal.getNumberOfPages();doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(130);
+  for(let i=1;i<=n;i++){doc.setPage(i);const H=doc.internal.pageSize.getHeight();doc.text('Time report'+(client?' – '+client:''),M,H-24);doc.text('Page '+i+' of '+n,W-M,H-24,{align:'right'})}
+  return doc.output('blob')}
+$('#dlPdf').onclick=async()=>{const{list,demo}=visible();if(!list.length){toast('Nothing to put in the PDF for these dates');return}
+  const b=$('#dlPdf');b.disabled=true;b.textContent='Making PDF…';
+  try{const blob=await makePdf(list,demo);const fn='time-report'+(S.meta.client?'-'+S.meta.client.replace(/[^\w-]+/g,'-'):'')+'-'+dkey(Date.now())+'.pdf';
+    if(DL){await DL.save({filename:fn,data:blob});toast('PDF saved')}else toast('Downloads are not available here')}
+  catch(e){toast('Could not make the PDF: '+(e&&e.message||'the PDF library did not load'))}
+  b.disabled=false;b.textContent='Download PDF'};
 render();
 }
 </script>
