@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client time log</title>
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a user ID, and copy or export a tidy report grouped by day. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, calm and exact, like a good timesheet
+   IDEA a punch clock plus a metro-style day line: each day is a track, each task a coloured segment
+   PICTURE the live timer on a blue field, and day lines showing when work happened
+   COLOUR white ground, black ink, blue #0a5cff field, task lines red, green, amber, violet
+   TYPE Figtree 800 for figures and titles, Figtree for text
+   LAYOUT laptop: timer and totals side by side, then the day list; phone: stacked, timer first */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#e2e5ea,#272d37);--panel:light-dark(#f4f6f9,#161b23);--blue:light-dark(#0a5cff,#2f6fff);--red:#e6261f;--warn:light-dark(#fff4d6,#3a2f10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+h2{font-size:22px;margin:0 0 12px;font-weight:800;letter-spacing:-.01em}
+.top{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;justify-content:space-between}
+.ids{display:flex;flex-wrap:wrap;gap:12px}
+label{display:block;font-size:13px;color:var(--mute);font-weight:600}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 50%,transparent);outline-offset:1px}
+button{font:inherit;font-weight:600;min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.sm{min-height:36px;padding:6px 10px;font-size:14px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.status{font-size:13px;color:var(--mute);margin-top:6px}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;margin-top:20px}
+.timer{background:var(--blue);color:#fff;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:16px}
+.timer label{color:#dfe8ff}
+.clock{font-weight:800;font-size:clamp(52px,8vw,88px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.trow{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.trow>div{flex:1 1 220px}
+.trow input{width:100%;border-color:#fff3;background:#ffffff1a;color:#fff}
+.trow input::placeholder{color:#cfdcff}
+.timer button{background:#fff;color:#0a3ab0;border-color:#fff;min-width:110px}
+.timer button.ghost{background:transparent;color:#fff;border-color:#fff8}
+.timer .now{font-size:15px;color:#dfe8ff;min-height:1.5em}
+.sum{border:1px solid var(--line);border-radius:14px;padding:24px}
+.big{font-weight:800;font-size:clamp(40px,6vw,60px);line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.sub{color:var(--mute);font-size:14px}
+.bars{margin-top:16px;display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.bar i{grid-column:1/-1;height:8px;border-radius:4px;display:block}
+.bar b{font-weight:600;white-space:nowrap}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:28px 0 8px}
+.tools .grow{flex:1 1 180px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.day{margin-top:22px}
+.dh{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.dh h3{margin:0;font-size:18px}
+.dh span{font-weight:800;white-space:nowrap}
+.track{position:relative;overflow:hidden;height:14px;background:var(--panel);border-radius:7px;margin:10px 0 4px}
+.track i{position:absolute;top:0;bottom:0;border-radius:7px;min-width:4px}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:6px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.nw{white-space:nowrap}.r{text-align:right}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:1px}
+.raw{display:block;font-size:13px;color:var(--mute)}
+.note{display:block;font-size:14px;color:var(--mute)}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--mute);white-space:nowrap}
+.acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.ed input,.ed select{width:100%;min-height:40px;padding:6px 8px}
+.ed td{background:var(--panel)}
+.empty{padding:28px;border:1px dashed var(--line);border-radius:12px;color:var(--mute);text-align:center;margin-top:16px}
+.demo{font-size:13px;color:var(--mute);margin-top:6px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.card{border:1px solid var(--line);border-radius:14px;padding:22px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--mute)}
+.drop.over{border-color:var(--blue);color:var(--ink)}
+.form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.form .w{grid-column:1/-1}
+.form input{width:100%}
+.prev{border:2px solid var(--blue);border-radius:14px;padding:22px;margin-top:20px}
+.warn td{background:var(--warn)}
+.skip{font-size:14px;color:var(--mute);max-height:160px;overflow:auto;margin:8px 0 0;padding-left:18px}
+.names input{width:100%}
+.scroll{overflow-x:auto}
+textarea{width:100%;min-height:120px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw}
+.toast button{min-height:34px;padding:4px 10px;background:transparent;color:var(--bg);border-color:var(--bg)}
+@media(max-width:820px){.hero,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px;flex:none}.stack td.r{text-align:right}.acts{justify-content:flex-end}.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.timer.run .clock{animation:p 2s ease-in-out infinite}@keyframes p{50%{opacity:.82}}}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div><h1>Client time log</h1><div class="status" id="status">Saved in this browser.</div></div>
+    <div class="ids">
+      <div><label for="client">Client</label><input id="client" placeholder="Client or project name" autocomplete="off"></div>
+      <div><label for="userid">Your user ID</label><input id="userid" placeholder="e.g. RS-104" autocomplete="off"></div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <section class="timer" id="timerBox" aria-label="Timer">
+      <div class="clock" id="clock">0:00:00</div>
+      <div class="now" id="now">Timer stopped. Name the task and press Start.</div>
+      <div class="trow">
+        <div><label for="ttask">Task</label><input id="ttask" list="tasklist" placeholder="What are you working on?" autocomplete="off"></div>
+        <button id="tbtn" type="button">Start</button>
+        <button id="tswitch" type="button" class="ghost" hidden>Switch task</button>
+      </div>
+    </section>
+    <section class="sum" aria-label="Totals">
+      <div class="sub" id="sumLabel">All time</div>
+      <div class="big" id="sumTotal">0h 00m</div>
+      <div class="sub" id="sumMeta"></div>
+      <div class="bars" id="bars"></div>
+    </section>
+  </div>
+
+  <div id="preview"></div>
+
+  <div class="tools">
+    <div class="seg" id="ranges">
+      <button class="sm" data-r="week">This week</button><button class="sm" data-r="lastweek">Last week</button><button class="sm" data-r="month">This month</button><button class="sm" data-r="lastmonth">Last month</button><button class="sm" data-r="all">All</button><button class="sm" data-r="custom">Dates…</button>
+    </div>
+    <span id="custom" hidden><input type="date" id="from" aria-label="From"> <input type="date" id="to" aria-label="To"></span>
+    <select id="ufilter" aria-label="User filter" hidden></select>
+    <input class="grow" id="q" type="search" placeholder="Search tasks and notes" aria-label="Search">
+    <button class="sm" id="upBtn">Upload log</button>
+    <button class="sm" id="copyRep">Copy report</button>
+    <button class="sm" id="dlCsv">Download CSV</button>
+  </div>
+  <div id="days"></div>
+</div></div>
+
+<div class="band" style="background:var(--panel)"><div class="wrap">
+  <div class="grid2">
+    <section class="card" style="background:var(--bg)">
+      <h2>Upload a log</h2>
+      <div class="drop" id="drop">Drop a log file here (.xml, .csv, .tsv, .txt, .log, .json)<br><br><button class="pri" id="pick">Choose file</button><input type="file" id="file" hidden accept=".xml,.csv,.tsv,.txt,.log,.json,.jsonl,text/*,application/json"></div>
+      <details style="margin-top:12px"><summary>Or paste log text</summary><textarea id="paste" placeholder="2026-12-08 09:02 START fix login redirect&#10;2026-12-08 10:47 STOP"></textarea><button class="sm" id="pasteGo" style="margin-top:8px">Read pasted text</button></details>
+      <div style="margin-top:12px"><label for="dayfirst">Dates written like 03/04/2026 mean</label><select id="dayfirst"><option value="0">Month/Day (March 4)</option><option value="1">Day/Month (3 April)</option></select></div>
+    </section>
+    <section class="card" style="background:var(--bg)">
+      <h2>Add time by hand</h2>
+      <form class="form" id="addForm">
+        <div><label for="aDate">Date</label><input type="date" id="aDate" required></div>
+        <div><label for="aStart">Start</label><input type="time" id="aStart" required></div>
+        <div><label for="aEnd">End</label><input type="time" id="aEnd" required></div>
+        <div class="w"><label for="aTask">Task</label><input id="aTask" list="tasklist" required autocomplete="off"></div>
+        <div class="w"><label for="aNote">Note for the client (optional)</label><input id="aNote" autocomplete="off"></div>
+        <div class="w"><button class="pri" type="submit">Add entry</button></div>
+      </form>
+    </section>
+  </div>
+
+  <section class="card" style="background:var(--bg);margin-top:16px">
+    <h2>Task names the client sees</h2>
+    <div class="sub" style="margin-bottom:10px">Names from your log stay as they are; type a clearer name and every entry, total and report uses it.</div>
+    <div class="scroll"><table class="names stack"><thead><tr><th>Name in log</th><th>Name for the client</th><th class="r">Entries</th><th class="r">Hours</th></tr></thead><tbody id="names"></tbody></table></div>
+  </section>
+
+  <details class="card" style="background:var(--bg);margin-top:16px"><summary><b>Report preview</b> (what Copy report gives you)</summary><textarea id="repText" readonly style="min-height:260px;margin-top:10px;font-size:14px"></textarea></details>
+</div></div>
+
+<datalist id="tasklist"></datalist>
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
+
+<script>
+{
+const PAL=['#0a5cff','#e6261f','#00a05a','#ffb400','#7a3cff','#00a3b4','#d9480f','#c2187a'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const LK='clientTimeLog.v1', DAY=86400000;
+const blankMeta=()=>({userId:'',client:'',running:null,aliases:{},dayFirst:false});
+let S={entries:{},meta:blankMeta()};
+try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j&&j.entries){S.entries=j.entries;S.meta=Object.assign(blankMeta(),j.meta)}}catch(e){}
+let C=null,DL=null,view={range:'all',from:'',to:'',user:'',q:''},editing=null,pending=null,undoFn=null,pendingText=null;
+
+const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}};
+const pad=n=>String(n).padStart(2,'0');
+const ymd=t=>{const d=new Date(t);return[d.getFullYear(),d.getMonth()+1,d.getDate()]};
+const dkey=t=>{const[y,m,d]=ymd(t);return y+'-'+pad(m)+'-'+pad(d)};
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const hhmm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dur=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+'h '+pad(m%60)+'m'};
+const hrs=ms=>(ms/3600000).toFixed(2);
+const fromKey=(k,time='00:00')=>{const[y,m,d]=k.split('-').map(Number);const[h,mi]=time.split(':').map(Number);return new Date(y,m-1,d,h||0,mi||0).getTime()};
+const dayLabel=(k,long)=>new Date(fromKey(k)).toLocaleDateString([],{weekday:long?'long':'short',month:'short',day:'numeric',year:'numeric'});
+const nm=raw=>((S.meta.aliases||{})[raw]||'').trim()||raw||'(no task)';
+const who=e=>e.user||S.meta.userId||'';
+
+function toast(msg,undo){$('#toastMsg').textContent=msg;undoFn=undo||null;$('#toastBtn').hidden=!undo;const t=$('#toast');t.style.display='flex';clearTimeout(toast.h);toast.h=setTimeout(()=>{t.style.display='none';undoFn=null},6000)}
+$('#toastBtn').onclick=()=>{if(undoFn)undoFn();$('#toast').style.display='none'};
+
+/* ---------- storage ---------- */
+async function putEntry(e){if(!C)e._p=1;S.entries[e.id]=e;saveLocal();render();if(C){try{const{_p,...x}=e;await C.doc('e-'+e.id).set(x)}catch(err){status(true)}}}
+async function putMany(list){for(const e of list){if(!C)e._p=1;S.entries[e.id]=e}saveLocal();render();if(C){for(const e of list){try{const{_p,...x}=e;await C.doc('e-'+e.id).set(x)}catch(err){status(true)}}}}
+async function delEntry(id){delete S.entries[id];saveLocal();render();if(C){try{await C.doc('e-'+id).delete()}catch(err){status(true)}}}
+async function delMany(ids){ids.forEach(id=>delete S.entries[id]);saveLocal();render();if(C)for(const id of ids){try{await C.doc('e-'+id).delete()}catch(err){status(true)}}}
+let metaBusy=false,metaAgain=false;
+async function putMeta(){S.meta._p=C?0:1;saveLocal();render();if(!C)return;if(metaBusy){metaAgain=true;return}metaBusy=true;try{const{_p,...m}=S.meta;await C.doc('meta').set(m)}catch(err){status(true)}metaBusy=false;if(metaAgain){metaAgain=false;putMeta()}}
+function status(err){$('#status').textContent=err?'Could not save to your Claude account just now; kept in this browser.':C?'Saved to your Claude account, private to you.':'Saved in this browser.'}
+
+(async()=>{
+  try{DL=await claude.use('downloads')}catch(e){}
+  $('#dlCsv').hidden=false;
+  let db=null,u=null;try{db=await claude.use('db');u=await claude.use('user')}catch(e){}
+  if(!db||!u)return;
+  let id=null;try{id=await u.id()}catch(e){}
+  if(!id)return;
+  const col=db.collection('data/users/'+id);let first=true;
+  col.onSnapshot(snap=>{
+    if(snap.metadata&&snap.metadata.fromCache&&first)return;
+    const ent={};let meta=null;
+    for(const d of snap.docs){const v=d.data();if(d.id==='meta')meta={...v};else if(d.id.startsWith('e-'))ent[d.id.slice(2)]={...v}}
+    if(first){first=false;C=col;
+      const up=Object.values(S.entries).filter(e=>e._p&&!ent[e.id]);
+      up.forEach(e=>{delete e._p;ent[e.id]=e;col.doc('e-'+e.id).set(e).catch(()=>status(true))});
+      if(!meta||S.meta._p){meta={...(meta||{}),...S.meta};delete meta._p;col.doc('meta').set(meta).catch(()=>status(true))}
+    }
+    S.entries=ent;S.meta=Object.assign(blankMeta(),meta||S.meta);saveLocal();status();render();
+  },()=>status(true));
+})();
+
+/* ---------- parsing ---------- */
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function findDate(s,df){let m,y,mo,d;
+  if(m=s.match(/\b(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/)){y=+m[1];mo=+m[2];d=+m[3]}
+  else if(m=s.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})\b/)){const a=+m[1],b=+m[2];y=+m[3];if(y<100)y+=2000;if((df&&b<=12)||a>12){d=a;mo=b}else{mo=a;d=b}}
+  else if(m=s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/)){d=+m[1];mo=MON[m[2].slice(0,3).toLowerCase()];y=+m[3]}
+  else if(m=s.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/)){mo=MON[m[1].slice(0,3).toLowerCase()];d=+m[2];y=+m[3]}
+  if(!m||!mo||!d||mo>12||d>31)return null;return{day:[y,mo,d],tok:m[0]}}
+const TIME=/(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:\s*([ap])\.?m\.?(?![a-z]))?|\b(\d{1,2})\s*([ap])\.?m\.?(?![a-z])/gi;
+function findTimes(s){const out=[];for(const m of s.matchAll(TIME)){let h,mi=0,se=0,ap;if(m[1]!=null){h=+m[1];mi=+m[2];se=+(m[3]||0);ap=m[4]}else{h=+m[5];ap=m[6]}
+  if(ap){const pm=/p/i.test(ap);if(h===12)h=pm?12:0;else if(pm)h+=12}if(h>23||mi>59)continue;out.push({h,mi,se,tok:m[0]})}return out}
+function parseDT(s,df,baseDay){s=String(s??'').trim();if(!s)return null;
+  if(/^\d{10}(\.\d+)?$/.test(s))return{t:Math.round(+s*1000),date:true};
+  if(/^\d{13}$/.test(s))return{t:+s,date:true};
+  if(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)){const t=Date.parse(s.replace(' ','T'));if(!isNaN(t))return{t,date:true}}
+  const dt=findDate(s,df);const rest=dt?s.replace(dt.tok,' '):s;const tm=findTimes(rest)[0];
+  const day=dt?dt.day:baseDay;if(!day||(!dt&&!tm))return null;
+  return{t:new Date(day[0],day[1]-1,day[2],tm?tm.h:0,tm?tm.mi:0,tm?tm.se:0).getTime(),date:!!dt,time:!!tm}}
+function parseDur(v,hint){v=String(v??'').trim();if(!v)return null;let m;
+  if(m=v.match(/^(\d+):(\d{2})(?::(\d{2}))?$/))return(+m[1]*3600+ +m[2]*60+ +(m[3]||0))*1000;
+  let ms=0,f=false;for(const[re,k]of[[/(\d+(?:\.\d+)?)\s*h/i,3600],[/(\d+(?:\.\d+)?)\s*m(?!s)/i,60],[/(\d+(?:\.\d+)?)\s*s(?![a-z])/i,1]]){const x=v.match(re);if(x){ms+=x[1]*k*1000;f=true}}if(f)return ms;
+  if(/^\d+(\.\d+)?$/.test(v)){const n=+v;const u=hint||(n>24?'min':'h');return n*(u==='min'?60:u==='sec'?1:3600)*1000}return null}
+const START=/\b(start(?:ed|ing)?|begin|began|resum(?:e|ed)|clock(?:ed)?[ -]?in|log(?:ged)?[ -]?in|sign(?:ed)?[ -]?in|check(?:ed)?[ -]?in|punch(?:ed)?[ -]?in)\b/i;
+const STOP=/\b(stop(?:ped)?|end(?:ed)?|finish(?:ed)?|pause(?:d)?|break|lunch|idle|clock(?:ed)?[ -]?out|log(?:ged)?[ -]?out|sign(?:ed)?[ -]?out|check(?:ed)?[ -]?out|punch(?:ed)?[ -]?out|done|complete(?:d)?)\b/i;
+function kind(s){const a=s.match(START),b=s.match(STOP);if(a&&(!b||a.index<b.index))return'start';if(b)return'stop';return'mark'}
+function clean(s){return s.replace(/\b(INFO|DEBUG|WARN(ING)?|TRACE|NOTICE)\b/g,' ').replace(START,' ').replace(STOP,' ').replace(/\b(task|project)\s*[:=]/ig,' ').replace(/[\[\]{}()|;"]+/g,' ').replace(/\s+/g,' ').replace(/^[\s:,\-–—>]+|[\s:,\-–—]+$/g,'').trim()}
+const USER=/\b(?:user(?:[ _-]?id)?|uid|employee(?:[ _-]?id)?|emp(?:[ _-]?id)?)\s*[:=#]\s*([\w.@-]+)/i;
+
+function parseLines(lines,df,out,evs,skipped){let lastDay=null;
+  for(const raw of lines){const line=raw.trim();if(!line)continue;let rest=line,times=[],user='';
+    const um=rest.match(USER);if(um){user=um[1];rest=rest.replace(um[0],' ')}
+    rest=rest.replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})/gi,x=>{const t=Date.parse(x.replace(' ','T'));if(!isNaN(t)){times.push(t);lastDay=ymd(t)}return' '});
+    if(!times.length){const ep=rest.match(/^\s*(\d{13}|\d{10})\b/);if(ep){const t=ep[1].length===13?+ep[1]:ep[1]*1000;times.push(t);lastDay=ymd(t);rest=rest.replace(ep[1],' ')}}
+    if(!times.length){const dt=findDate(rest,df);if(dt){lastDay=dt.day;rest=rest.replace(dt.tok,' ')}
+      const tms=findTimes(rest);if(tms.length&&lastDay){for(const tm of tms){times.push(new Date(lastDay[0],lastDay[1]-1,lastDay[2],tm.h,tm.mi,tm.se).getTime());rest=rest.replace(tm.tok,' ')}}
+      else if(tms.length){skipped.push({line,why:'time with no date before it'});continue}
+      else{if(!dt)skipped.push({line,why:'no time found'});continue}}
+    const text=clean(rest.replace(/\s(to|until|till)\s/i,' '));
+    if(times.length>=2){let[s,e]=times;if(e<=s)e+=DAY;out.push({start:s,end:e,task:text,user,note:''})}
+    else evs.push({t:times[0],kind:kind(rest),task:text,user,src:line})}}
+function pair(evs,out,skipped){evs.sort((a,b)=>a.t-b.t);const open={},last={};
+  const close=(o,t)=>{if(t>o.t)out.push({start:o.t,end:t,task:o.task,user:o.user,note:o.note||''})};
+  for(const ev of evs){const u=ev.user||'',o=open[u];
+    if(ev.kind==='stop'){if(o)close(o,ev.t);else skipped.push({line:ev.src,why:'stop with no start before it'});open[u]=null;continue}
+    if(o)close(o,ev.t);
+    if(ev.kind==='mark'&&!ev.task){open[u]=null;continue}
+    const task=ev.task||(o&&o.task)||last[u]||'';last[u]=task;
+    open[u]={t:ev.t,task,user:u,note:ev.note,src:ev.src}}
+  for(const o of Object.values(open))if(o)skipped.push({line:o.src,why:'started but never stopped'})}
+
+const ROLES=[['user',/(user|employee|worker|staff|uid|person|member|assignee)|^id$/],['start',/start|begin|clockin|timein|^from$|^in$/],['end',/end|stop|finish|clockout|timeout|^to$|^out$/],
+ ['dur',/duration|hours|^hrs?$|minutes|^mins?$|elapsed|spent|length/],['ts',/timestamp|datetime|^time$|^at$|logged|created|^when$/],['date',/date|^day$/],
+ ['event',/event|action|^type$|status|state|kind/],['note',/note|comment|detail|memo|desc|message/],['task',/task|project|activity|title|job|work|summary|name|category|ticket|issue|label|subject/]];
+function parseTable(rows,df,out,evs,skipped){const head=rows[0].map(h=>String(h).toLowerCase().replace(/[^a-z ]/g,'').replace(/\s+/g,' ').trim());const cols={};let hint=null;
+  head.forEach((h,i)=>{const nh=h.replace(/ /g,'');for(const[r,re]of ROLES)if(re.test(h)||re.test(nh)){(cols[r]=cols[r]||[]).push(i);if(r==='dur')hint=/min/.test(h)?'min':/sec/.test(h)?'sec':/hour|hr/.test(h)?'h':null;break}});
+  if(!cols.start&&!cols.ts&&!(cols.date&&cols.event))return false;
+  const get=(r,k)=>(cols[k]||[]).map(i=>String(r[i]??'').trim()).filter(Boolean).join(' ');
+  for(const r of rows.slice(1)){const src=r.join(' | ');const date=get(r,'date');const base=date?parseDT(date,df):null;const bd=base?ymd(base.t):null;
+    const user=get(r,'user');const tk=(cols.task||[]).slice(0,2).map(i=>String(r[i]??'').trim()).filter(Boolean).join(' – ');const task=tk||get(r,'note');const note=tk?get(r,'note'):'';
+    if(cols.start&&(get(r,'start')||!cols.ts)){const s=parseDT(get(r,'start'),df,bd);if(!s){skipped.push({line:src,why:'no start time'});continue}
+      let e=cols.end?parseDT(get(r,'end'),df,bd||ymd(s.t)):null;
+      if(!e&&cols.dur){const d=parseDur(get(r,'dur'),hint);if(d!=null)e={t:s.t+d,date:true}}
+      if(!e){skipped.push({line:src,why:'no end time'});continue}
+      if(e.t<=s.t&&!e.date)e.t+=DAY;if(e.t<=s.t){skipped.push({line:src,why:'end is not after start'});continue}
+      out.push({start:s.t,end:e.t,task,user,note})}
+    else{const s=parseDT(cols.ts?(date&&!/\d{4}|\d+[-\/.]\d+[-\/.]\d+/.test(get(r,'ts'))?date+' '+get(r,'ts'):get(r,'ts')):date,df,bd);if(!s){skipped.push({line:src,why:'no time found'});continue}
+      const k=cols.event?kind(get(r,'event')):kind(task);evs.push({t:s.t,kind:k,task:cols.event?task:clean(task),user,note,src})}}
+  return true}
+function splitRows(text,del){const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c==='"'&&cell==='')q=true;else if(c===del){row.push(cell);cell=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}else cell+=c}
+  if(cell!==''||row.length){row.push(cell);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()))}
+function parseLog(text,df){const out=[],evs=[],skipped=[];text=text.replace(/^﻿/,'');let fmt='text lines';const t=text.trim();
+  let objs=null;
+  if(/^[\[{]/.test(t)){try{const j=JSON.parse(t);objs=Array.isArray(j)?j:(Object.values(j).find(Array.isArray)||[j])}catch(e){const ls=t.split(/\r?\n/).filter(l=>l.trim());try{objs=ls.map(l=>JSON.parse(l))}catch(e2){objs=null}}}
+  if(!objs&&/^<(\?xml|[A-Za-z])/.test(t)){try{const doc=new DOMParser().parseFromString(t,'application/xml');if(!doc.querySelector('parsererror')){
+    const leafs=el=>[...el.querySelectorAll('*')].filter(x=>!x.children.length);const cnt={};
+    for(const el of doc.documentElement.querySelectorAll('*')){if(el.attributes.length+leafs(el).length>=2)cnt[el.tagName]=(cnt[el.tagName]||0)+1}
+    const tag=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+    if(tag){objs=[...doc.getElementsByTagName(tag)].map(el=>{const o={};for(const a of el.attributes)o[a.name]=a.value;for(const l of leafs(el)){let k=l.tagName;while(k in o)k+='_';o[k]=l.textContent.trim();for(const a of l.attributes)o[l.tagName+' '+a.name]=a.value}return o});fmt='XML'}}}catch(e){}}
+  let done=false;
+  if(objs&&objs.length&&typeof objs[0]==='object'){const keys=[...new Set(objs.flatMap(o=>Object.keys(o||{})))];const rows=[keys,...objs.map(o=>keys.map(k=>{const v=o[k];return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)}))];if(fmt!=='XML')fmt='JSON';done=parseTable(rows,df,out,evs,skipped)}
+  if(!done){const first=t.split(/\r?\n/)[0]||'';const del=[',','\t',';','|'].map(d=>[d,first.split(d).length]).sort((a,b)=>b[1]-a[1])[0];
+    if(del[1]>=2){const rows=splitRows(t,del[0]);if(rows.length>1&&rows[0].length>=2&&parseTable(rows,df,out,evs,skipped)){done=true;fmt=del[0]==='\t'?'tab-separated table':del[0]===','?'CSV table':'table'}}}
+  if(!done)parseLines(t.split(/\r?\n/),df,out,evs,skipped);
+  pair(evs,out,skipped);out.sort((a,b)=>a.start-b.start);
+  return{out,skipped,fmt,users:[...new Set(out.map(e=>e.user).filter(Boolean))]}}
+
+/* ---------- import ---------- */
+function readLog(text,fname){pendingText={text,fname};pending=parseLog(text,S.meta.dayFirst);pending.fname=fname;pending.user=pending.users.includes(S.meta.userId)?S.meta.userId:'';renderPreview();$('#preview').scrollIntoView({behavior:'smooth',block:'start'})}
+function renderPreview(){const p=pending,el=$('#preview');if(!p){el.innerHTML='';return}
+  const list=p.out.filter(e=>!p.user||e.user===p.user);const tot=list.reduce((a,e)=>a+e.end-e.start,0);
+  const keys=new Set(Object.values(S.entries).map(e=>e.start+'|'+e.end+'|'+e.task));const dup=list.filter(e=>keys.has(e.start+'|'+e.end+'|'+e.task)).length;
+  const range=list.length?dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start)):'';
+  el.innerHTML=`<section class="prev"><h2>Check this log before adding it</h2>
+  <p style="margin:0 0 10px">${esc(p.fname)}: read as ${esc(p.fmt)}. Found <b>${list.length}</b> work session${list.length===1?'':'s'}${list.length?', '+esc(range)+', <b>'+dur(tot)+'</b>':''}.${dup?' '+dup+' already in your log will be skipped.':''}</p>
+  ${p.users.length?`<div style="margin-bottom:10px"><label for="pUser">Log has user IDs. Add entries for</label><select id="pUser"><option value="">Everyone in the log</option>${p.users.map(u=>`<option${u===p.user?' selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}
+  ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Time</th><th>Task in log</th>${p.users.length?'<th>User</th>':''}</tr></thead><tbody>${list.slice(0,12).map(e=>`<tr class="${e.end-e.start>12*36e5?'warn':''}"><td class="nw">${esc(dayLabel(dkey(e.start)))}</td><td class="nw">${hm(e.start)}</td><td class="nw">${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1 day)':''}</td><td class="r nw">${dur(e.end-e.start)}</td><td>${esc(e.task||'(no task)')}</td>${p.users.length?`<td>${esc(e.user)}</td>`:''}</tr>`).join('')}</tbody></table></div>${list.length>12?`<div class="sub">…and ${list.length-12} more.</div>`:''}`:'<div class="empty">No start and end times could be read. Send this log to Claude and the reader can be taught its format.</div>'}
+  ${p.skipped.length?`<details style="margin-top:10px"><summary>${p.skipped.length} line${p.skipped.length===1?'':'s'} not used</summary><ul class="skip">${p.skipped.slice(0,200).map(s=>`<li>${esc(s.why)}: <code>${esc(s.line.slice(0,140))}</code></li>`).join('')}</ul></details>`:''}
+  <div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="pri" id="pAdd"${list.length-dup?'':' disabled'}>Add ${list.length-dup} entr${list.length-dup===1?'y':'ies'}</button><button id="pCancel">Cancel</button></div></section>`;
+  const pu=$('#pUser');if(pu)pu.onchange=()=>{p.user=pu.value;renderPreview()};
+  $('#pCancel').onclick=()=>{pending=null;renderPreview()};
+  $('#pAdd').onclick=()=>{const add=list.filter(e=>!keys.has(e.start+'|'+e.end+'|'+e.task)).map(e=>({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname}));
+    pending=null;renderPreview();putMany(add);view.range='all';toast(add.length+' entries added from the log',()=>delMany(add.map(e=>e.id)))}}
+$('#pick').onclick=()=>$('#file').click();$('#upBtn').onclick=()=>$('#file').click();
+$('#file').onchange=async ev=>{const f=ev.target.files[0];if(f)readLog(await f.text(),f.name);ev.target.value=''};
+$('#pasteGo').onclick=()=>{const t=$('#paste').value;if(t.trim())readLog(t,'Pasted text')};
+const dz=$('#drop');
+document.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)dz.classList.remove('over')});
+document.addEventListener('drop',async e=>{e.preventDefault();dz.classList.remove('over');const f=e.dataTransfer.files[0];if(f)readLog(await f.text(),f.name)});
+$('#dayfirst').onchange=()=>{S.meta.dayFirst=$('#dayfirst').value==='1';putMeta();if(pendingText)readLog(pendingText.text,pendingText.fname)};
+
+/* ---------- timer & ids ---------- */
+$('#tbtn').onclick=()=>{const r=S.meta.running;
+  if(r){const e={id:newId(),start:r.start,end:Date.now(),task:r.task,user:'',note:'',src:'timer'};S.meta.running=null;putMeta();putEntry(e);toast('Saved '+dur(e.end-e.start)+' on '+nm(e.task),()=>{delEntry(e.id);S.meta.running=r;putMeta()})}
+  else{const task=$('#ttask').value.trim();if(!task){$('#ttask').focus();$('#now').textContent='Type a task name first.';return}S.meta.running={task,start:Date.now()};putMeta()}};
+$('#tswitch').onclick=()=>{const r=S.meta.running,task=$('#ttask').value.trim();if(!r||!task||task===r.task)return;const now=Date.now();putEntry({id:newId(),start:r.start,end:now,task:r.task,user:'',note:'',src:'timer'});S.meta.running={task,start:now};putMeta()};
+$('#ttask').oninput=()=>{const r=S.meta.running;$('#tswitch').hidden=!r||!$('#ttask').value.trim()||$('#ttask').value.trim()===r.task};
+function tick(){const r=S.meta.running;const ms=r?Date.now()-r.start:0;const s=Math.floor(ms/1000);$('#clock').textContent=Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)}
+setInterval(tick,1000);
+$('#client').onchange=()=>{S.meta.client=$('#client').value.trim();putMeta()};
+$('#userid').onchange=()=>{S.meta.userId=$('#userid').value.trim();putMeta()};
+
+/* ---------- manual add ---------- */
+$('#aDate').value=dkey(Date.now());
+$('#addForm').onsubmit=ev=>{ev.preventDefault();const d=$('#aDate').value;let s=fromKey(d,$('#aStart').value),e=fromKey(d,$('#aEnd').value);if(e<=s)e+=DAY;
+  putEntry({id:newId(),start:s,end:e,task:$('#aTask').value.trim(),user:'',note:$('#aNote').value.trim(),src:'manual'});$('#aStart').value=$('#aEnd').value=$('#aNote').value='';toast('Entry added')};
+
+/* ---------- view ---------- */
+function bounds(){const n=new Date(),t0=new Date(n.getFullYear(),n.getMonth(),n.getDate());const wk=new Date(t0);wk.setDate(wk.getDate()-(t0.getDay()+6)%7);const add=(d,k)=>{const x=new Date(d);x.setDate(x.getDate()+k);return x};
+  switch(view.range){case'week':return[wk,add(wk,7)];case'lastweek':return[add(wk,-7),wk];case'month':return[new Date(n.getFullYear(),n.getMonth(),1),new Date(n.getFullYear(),n.getMonth()+1,1)];
+  case'lastmonth':return[new Date(n.getFullYear(),n.getMonth()-1,1),new Date(n.getFullYear(),n.getMonth(),1)];
+  case'custom':return[view.from?new Date(fromKey(view.from)):new Date(0),view.to?add(new Date(fromKey(view.to)),1):new Date(8.64e15)];default:return[new Date(0),new Date(8.64e15)]}}
+const rangeName=()=>({week:'This week',lastweek:'Last week',month:'This month',lastmonth:'Last month',all:'All time',custom:'Selected dates'})[view.range];
+function demoEntries(){const out=[];const base=new Date();base.setHours(0,0,0,0);let k=0;
+  const plan=[[['09:05','10:40','fix-auth-redirect #412'],['10:55','11:20','standup'],['13:10','15:45','api-client refactor']],[['08:50','09:15','standup'],['09:20','12:05','fix-auth-redirect #412'],['14:00','16:30','PR review: billing']]];
+  for(let i=2;i>0;i--){const d=new Date(base);d.setDate(d.getDate()-i);for(const[a,b,t]of plan[i-1])out.push({id:'demo'+k++,start:fromKey(dkey(d),a),end:fromKey(dkey(d),b),task:t,user:'',note:'',src:i===1&&t==='standup'?'timer':'log'})}return out}
+function visible(){const all=Object.values(S.entries);const demo=!all.length;const[a,b]=bounds();const q=view.q.toLowerCase();
+  const list=(demo?demoEntries():all).filter(e=>demo||(e.start>=+a&&e.start<+b&&(!view.user||who(e)===view.user)&&(!q||(e.task+' '+nm(e.task)+' '+(e.note||'')).toLowerCase().includes(q)))).sort((x,y)=>x.start-y.start);return{list,demo}}
+
+function render(){const{list,demo}=visible();const all=Object.values(S.entries);
+  if(document.activeElement!==$('#client'))$('#client').value=S.meta.client||'';
+  if(document.activeElement!==$('#userid'))$('#userid').value=S.meta.userId||'';
+  $('#dayfirst').value=S.meta.dayFirst?'1':'0';
+  document.querySelectorAll('#ranges button').forEach(b=>b.classList.toggle('on',b.dataset.r===view.range));$('#custom').hidden=view.range!=='custom';
+  const users=[...new Set(all.map(who).filter(Boolean))];const uf=$('#ufilter');uf.hidden=users.length<2;
+  uf.innerHTML='<option value="">All user IDs</option>'+users.map(u=>`<option${u===view.user?' selected':''}>${esc(u)}</option>`).join('');
+  const r=S.meta.running;$('#timerBox').classList.toggle('run',!!r);$('#tbtn').textContent=r?'Stop':'Start';
+  $('#now').textContent=r?'Working on '+nm(r.task)+' since '+hm(r.start):'Timer stopped. Name the task and press Start.';
+  if(r&&document.activeElement!==$('#ttask')&&!$('#ttask').value)$('#ttask').value=r.task;$('#tswitch').hidden=!r||!$('#ttask').value.trim()||$('#ttask').value.trim()===r.task;tick();
+  const tasks=[...new Set([...all,...(demo?list:[])].map(e=>e.task))];$('#tasklist').innerHTML=[...new Set(tasks.map(nm))].map(t=>`<option value="${esc(t)}">`).join('');
+  // colours by total time
+  const byTask={};for(const e of list)byTask[e.task]=(byTask[e.task]||0)+e.end-e.start;
+  const order=Object.keys(byTask).sort((a,b)=>byTask[b]-byTask[a]);const col={};order.forEach((t,i)=>col[t]=PAL[i%PAL.length]);
+  const total=list.reduce((a,e)=>a+e.end-e.start,0);const days=new Set(list.map(e=>dkey(e.start)));
+  $('#sumLabel').textContent=(demo?'Example · ':'')+rangeName()+(view.user?' · '+view.user:'')+(S.meta.client?' · '+S.meta.client:'');
+  $('#sumTotal').textContent=dur(total);$('#sumMeta').textContent=hrs(total)+' hours · '+list.length+' entr'+(list.length===1?'y':'ies')+' · '+days.size+' day'+(days.size===1?'':'s');
+  // merge by client name for the bars
+  const byName={},nameCol={};for(const t of order){const n=nm(t);byName[n]=(byName[n]||0)+byTask[t];nameCol[n]=nameCol[n]||col[t]}
+  const names=Object.keys(byName).sort((a,b)=>byName[b]-byName[a]);const mx=byName[names[0]]||1;
+  $('#bars').innerHTML=names.slice(0,8).map(n=>`<div class="bar"><span>${esc(n)}</span><b>${dur(byName[n])}</b><i style="width:${(byName[n]/mx*100).toFixed(1)}%;background:${nameCol[n]}"></i></div>`).join('')+(names.length>8?`<div class="sub">+${names.length-8} more tasks</div>`:'');
+  // day lines
+  let lo=24,hi=0;for(const e of list){const s=new Date(e.start),f=new Date(Math.min(e.end,fromKey(dkey(e.start))+DAY));lo=Math.min(lo,s.getHours());hi=Math.max(hi,dkey(f)!==dkey(e.start)?24:f.getHours()+(f.getMinutes()?1:0))}
+  if(hi<=lo){lo=8;hi=18}if(hi-lo<6){hi=Math.min(24,lo+6)}const span=(hi-lo)*36e5;
+  const groups={};for(const e of list)(groups[dkey(e.start)]=groups[dkey(e.start)]||[]).push(e);
+  const multi=users.length>1;
+  const head=`<thead><tr><th>Time</th><th class="r">Length</th><th>Task</th>${multi?'<th>User</th>':''}<th>From</th><th></th></tr></thead>`;
+  $('#days').innerHTML=(demo?'<div class="demo">These are example entries so you can see the layout. They disappear once you upload a log, start the timer or add time.</div>':'')+
+   (!list.length?'<div class="empty">No time in this period. Pick another range, start the timer or upload a log.</div>':'')+
+   Object.keys(groups).sort().reverse().map(k=>{const es=groups[k],d0=fromKey(k)+lo*36e5,dt=es.reduce((a,e)=>a+e.end-e.start,0);
+    const segs=es.map(e=>{const l=Math.min(100,Math.max(0,(e.start-d0)/span*100)),w=Math.max(0,Math.min(100-l,(e.end-Math.max(e.start,d0))/span*100));return`<i title="${esc(nm(e.task))}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%;background:${col[e.task]}"></i>`}).join('');
+    const tk=[lo,Math.round((lo+hi)/2),hi].map(h=>`<span>${h===24?'midnight':new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'})}</span>`).join('');
+    return`<div class="day"><div class="dh"><h3>${esc(dayLabel(k,true))}</h3><span>${dur(dt)}</span></div><div class="track">${segs}</div><div class="ticks">${tk}</div>
+    <div class="scroll"><table class="stack">${head}<tbody>${es.map(e=>editing===e.id?editRow(e,multi):viewRow(e,col,multi,demo)).join('')}</tbody></table></div></div>`}).join('');
+  // names table
+  const stats={};for(const e of all.length?all:list){const s=stats[e.task]=stats[e.task]||{n:0,ms:0};s.n++;s.ms+=e.end-e.start}
+  $('#names').innerHTML=Object.keys(stats).sort((a,b)=>stats[b].ms-stats[a].ms).map(t=>`<tr><td data-l="Name in log">${esc(t||'(no task)')}</td><td data-l="Client name"><input data-raw="${esc(t)}" value="${esc((S.meta.aliases||{})[t]||'')}" placeholder="${esc(t||'(no task)')}" aria-label="Client name for ${esc(t)}"${demo?' disabled':''}></td><td class="r" data-l="Entries">${stats[t].n}</td><td class="r nw" data-l="Hours">${hrs(stats[t].ms)}</td></tr>`).join('')||'<tr><td colspan="4" class="sub">Task names appear here once you have entries.</td></tr>';
+  $('#repText').value=report(list,demo)}
+function viewRow(e,col,multi,demo){const renamed=nm(e.task)!==(e.task||'(no task)');
+  return`<tr data-id="${esc(e.id)}"><td class="nw" data-l="Time">${hm(e.start)} – ${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1)':''}</td><td class="r nw" data-l="Length">${dur(e.end-e.start)}</td>
+  <td data-l="Task"><span><span class="dot" style="background:${col[e.task]}"></span>${esc(nm(e.task))}${renamed?`<span class="raw">log: ${esc(e.task)}</span>`:''}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</span></td>
+  ${multi?`<td data-l="User">${esc(who(e))}</td>`:''}<td data-l="From"><span class="tag">${{log:'Log',timer:'Timer',manual:'By hand'}[e.src]||'Log'}</span></td>
+  <td data-l="">${demo?'':`<div class="acts"><button class="sm" data-act="edit">Edit</button><button class="sm" data-act="del" aria-label="Delete entry">Delete</button></div>`}</td></tr>`}
+function editRow(e,multi){return`<tr class="ed" data-id="${esc(e.id)}"><td colspan="${multi?6:5}"><div class="form">
+  <div><label for="eDate">Date</label><input type="date" id="eDate" value="${dkey(e.start)}"></div><div><label for="eStart">Start</label><input type="time" id="eStart" value="${hhmm(e.start)}"></div><div><label for="eEnd">End</label><input type="time" id="eEnd" value="${hhmm(e.end)}"></div>
+  <div class="w"><label for="eTask">Task (name in log)</label><input id="eTask" list="tasklist" value="${esc(e.task)}"></div>
+  <div><label for="eUser">User ID</label><input id="eUser" value="${esc(e.user||'')}" placeholder="${esc(S.meta.userId||'')}"></div>
+  <div style="grid-column:span 2"><label for="eNote">Note for the client</label><input id="eNote" value="${esc(e.note||'')}"></div>
+  <div class="w acts" style="justify-content:flex-start"><button class="pri sm" data-act="save">Save</button><button class="sm" data-act="cancel">Cancel</button></div></div></td></tr>`}
+$('#days').addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const id=b.closest('tr').dataset.id;const e=S.entries[id];if(!e)return;
+  if(b.dataset.act==='edit'){editing=id;render();const f=$('#eStart');if(f)f.focus()}
+  else if(b.dataset.act==='cancel'){editing=null;render()}
+  else if(b.dataset.act==='del'){const copy={...e};delEntry(id);toast('Entry deleted',()=>putEntry(copy))}
+  else if(b.dataset.act==='save'){const d=$('#eDate').value;let s=fromKey(d,$('#eStart').value),en=fromKey(d,$('#eEnd').value);if(en<=s)en+=DAY;
+    editing=null;putEntry({...e,start:s,end:en,task:$('#eTask').value.trim(),user:$('#eUser').value.trim(),note:$('#eNote').value.trim()})}});
+$('#names').addEventListener('change',ev=>{const i=ev.target.closest('input[data-raw]');if(!i)return;S.meta.aliases={...(S.meta.aliases||{})};const v=i.value.trim();if(v)S.meta.aliases[i.dataset.raw]=v;else delete S.meta.aliases[i.dataset.raw];putMeta()});
+$('#ranges').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;view.range=b.dataset.r;render()});
+$('#from').onchange=()=>{view.from=$('#from').value;render()};$('#to').onchange=()=>{view.to=$('#to').value;render()};
+$('#ufilter').onchange=()=>{view.user=$('#ufilter').value;render()};$('#q').oninput=()=>{view.q=$('#q').value;render()};
+
+/* ---------- report & export ---------- */
+function report(list,demo){const tot=list.reduce((a,e)=>a+e.end-e.start,0);const L=[];
+  L.push('Time report'+(S.meta.client?' – '+S.meta.client:'')+(demo?' (example)':''));
+  if(view.user||S.meta.userId)L.push('User ID: '+(view.user||S.meta.userId));
+  if(list.length)L.push('Period: '+dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start)));
+  L.push('Total: '+hrs(tot)+' h ('+dur(tot)+')','');
+  const g={};for(const e of list)(g[dkey(e.start)]=g[dkey(e.start)]||[]).push(e);
+  for(const k of Object.keys(g).sort()){const es=g[k];L.push(dayLabel(k,true)+' – '+hrs(es.reduce((a,e)=>a+e.end-e.start,0))+' h');
+    for(const e of es)L.push('  '+hm(e.start)+' – '+hm(e.end)+'   '+hrs(e.end-e.start)+' h   '+nm(e.task)+(e.note?' – '+e.note:''));L.push('')}
+  const bt={};for(const e of list)bt[nm(e.task)]=(bt[nm(e.task)]||0)+e.end-e.start;
+  L.push('By task');for(const n of Object.keys(bt).sort((a,b)=>bt[b]-bt[a]))L.push('  '+n+': '+hrs(bt[n])+' h');return L.join('\n')}
+function csv(list){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  return[['Date','Start','End','Hours','Task','Task in log','User ID','Note','Source'],...list.map(e=>[dkey(e.start),hhmm(e.start),hhmm(e.end),hrs(e.end-e.start),nm(e.task),e.task,who(e),e.note||'',e.src])].map(r=>r.map(q).join(',')).join('\n')}
+async function copy(text,what){try{await navigator.clipboard.writeText(text);toast(what+' copied')}catch(e){const d=$('#repText').closest('details');d.open=true;$('#repText').value=text;$('#repText').select();toast('Copy was blocked here; the text is selected below, press Ctrl/Cmd+C')}}
+$('#copyRep').onclick=()=>{const{list,demo}=visible();copy(report(list,demo),'Report')};
+$('#dlCsv').onclick=async()=>{const{list}=visible();const text=csv(list);const fn='time-report'+(S.meta.client?'-'+S.meta.client.replace(/[^\w-]+/g,'-'):'')+'-'+dkey(Date.now())+'.csv';
+  if(DL){try{await DL.save({filename:fn,data:new Blob([text],{type:'text/csv'})});return}catch(e){}}copy(text,'CSV')};
+render();
+}
+</script>
+</body>
+</html>
