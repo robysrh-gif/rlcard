@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client time log</title>
-<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a user ID, and copy or export a tidy report grouped by day. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
+<meta name="claude:search" content="A time tracker for client work. Upload a work log file, including Sage 300 CRE log exports explained in plain English, to turn it into start and end times, run a timer for work that is not in the log, rename task names into client-friendly wording, set a separate user ID for each client, and copy or export a tidy report grouped by day. Looks like a clean timesheet with coloured day lines, like a punch clock or billable hours log.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -99,8 +99,8 @@ textarea{width:100%;min-height:120px}
   <div class="top">
     <div><h1>Client time log</h1><div class="status" id="status">Saved in this browser.</div></div>
     <div class="ids">
-      <div><label for="client">Client</label><input id="client" placeholder="Client or project name" autocomplete="off"></div>
-      <div><label for="userid">Your user ID</label><input id="userid" placeholder="e.g. RS-104" autocomplete="off"></div>
+      <div><label for="client">Client</label><input id="client" list="clientlist" placeholder="Client or project name" autocomplete="off"></div>
+      <div><label for="userid" id="uidLabel">Your user ID</label><input id="userid" placeholder="e.g. RS-104" autocomplete="off"></div>
     </div>
   </div>
 
@@ -131,6 +131,7 @@ textarea{width:100%;min-height:120px}
     <span id="custom" hidden><input type="date" id="from" aria-label="From"> <input type="date" id="to" aria-label="To"></span>
     <select id="ufilter" aria-label="User filter" hidden></select>
     <input class="grow" id="q" type="search" placeholder="Search tasks and notes" aria-label="Search">
+    <button class="sm" id="allc" hidden>All clients</button>
     <button class="sm" id="upBtn">Upload log</button>
     <button class="sm" id="copyRep">Copy report</button>
     <button class="sm" id="dlCsv">Download CSV</button>
@@ -183,7 +184,7 @@ textarea{width:100%;min-height:120px}
   <details class="card" style="background:var(--bg);margin-top:16px"><summary><b>Report preview</b> (what Copy report gives you)</summary><textarea id="repText" readonly style="min-height:260px;margin-top:10px;font-size:14px"></textarea></details>
 </div></div>
 
-<datalist id="tasklist"></datalist>
+<datalist id="tasklist"></datalist><datalist id="clientlist"></datalist>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 
 <script>
@@ -193,7 +194,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const LK='clientTimeLog.v1', DAY=86400000;
-const blankMeta=()=>({userId:'',client:'',running:null,aliases:{},dayFirst:false});
+const blankMeta=()=>({userId:'',client:'',clientIds:{},running:null,aliases:{},dayFirst:false});
 let S={entries:{},meta:blankMeta()};
 try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j&&j.entries){S.entries=j.entries;S.meta=Object.assign(blankMeta(),j.meta)}}catch(e){}
 let C=null,DL=null,view={range:'all',from:'',to:'',user:'',q:''},editing=null,pending=null,undoFn=null,pendingText=null,XL=null;
@@ -209,7 +210,9 @@ const hrs=ms=>(ms/3600000).toFixed(2);
 const fromKey=(k,time='00:00')=>{const[y,m,d]=k.split('-').map(Number);const[h,mi]=time.split(':').map(Number);return new Date(y,m-1,d,h||0,mi||0).getTime()};
 const dayLabel=(k,long)=>new Date(fromKey(k)).toLocaleDateString([],{weekday:long?'long':'short',month:'short',day:'numeric',year:'numeric'});
 const nm=raw=>((S.meta.aliases||{})[raw]||'').trim()||raw||'(no task)';
-const who=e=>e.user||S.meta.userId||'';
+const cid=c=>((S.meta.clientIds||{})[c||'']||'');
+const who=e=>e.user||(e.client?cid(e.client):S.meta.userId)||'';
+const mine=e=>!S.meta.client||view.allClients||!e.client||e.client===S.meta.client;
 
 function toast(msg,undo){$('#toastMsg').textContent=msg;undoFn=undo||null;$('#toastBtn').hidden=!undo;const t=$('#toast');t.style.display='flex';clearTimeout(toast.h);toast.h=setTimeout(()=>{t.style.display='none';undoFn=null},6000)}
 $('#toastBtn').onclick=()=>{if(undoFn)undoFn();$('#toast').style.display='none'};
@@ -414,10 +417,10 @@ function parseLog(src,df,opt){const out=[],evs=[],skipped=[];opt=opt||{};
 function readLog(src,fname,opt){if(typeof src==='string')src={text:src};const keepUser=opt&&pending?pending.user:null;pendingText={src,fname};pending=parseLog(src,S.meta.dayFirst,opt);pending.fname=fname;pending.user=keepUser!=null&&(!keepUser||pending.users.includes(keepUser))?keepUser:pending.users.includes(S.meta.userId)?S.meta.userId:'';if(opt){renderPreview();return}renderPreview();$('#preview').scrollIntoView({behavior:'smooth',block:'start'})}
 function renderPreview(){const p=pending,el=$('#preview');if(!p){el.innerHTML='';return}
   const list=p.out.filter(e=>!p.user||e.user===p.user);const tot=list.reduce((a,e)=>a+e.end-e.start,0);
-  const keys=new Set(Object.values(S.entries).map(e=>e.start+'|'+e.end+'|'+e.task));const dup=list.filter(e=>keys.has(e.start+'|'+e.end+'|'+e.task)).length;
+  const keys=new Set(Object.values(S.entries).filter(e=>(e.client||'')===(S.meta.client||'')||!e.client).map(e=>e.start+'|'+e.end+'|'+e.task));const dup=list.filter(e=>keys.has(e.start+'|'+e.end+'|'+e.task)).length;
   const range=list.length?dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start)):'';
   el.innerHTML=`<section class="prev"><h2>Check this log before adding it</h2>
-  <p style="margin:0 0 10px">${esc(p.fname)}: read as ${esc(p.fmt)}. Found <b>${list.length}</b> work session${list.length===1?'':'s'}${list.length?', '+esc(range)+', <b>'+dur(tot)+'</b>':''}.${dup?' '+dup+' already in your log will be skipped.':''}</p>
+  <p style="margin:0 0 10px">${S.meta.client?'Adding to <b>'+esc(S.meta.client)+'</b>. ':'<b>Tip:</b> fill in the Client box at the top first so these entries are filed under that client. '}${esc(p.fname)}: read as ${esc(p.fmt)}. Found <b>${list.length}</b> work session${list.length===1?'':'s'}${list.length?', '+esc(range)+', <b>'+dur(tot)+'</b>':''}.${dup?' '+dup+' already in your log will be skipped.':''}</p>
   ${p.sage?`<div class="ids" style="margin-bottom:10px"><div><label for="pMode">Count time as</label><select id="pMode">${MODES.map(([k,t])=>`<option value="${k}"${k===p.mode?' selected':''}>${t}</option>`).join('')}</select></div>${p.mode==='sessions'?`<div><label for="pGap">Start a new session after a gap of</label><select id="pGap">${[5,10,15,20,30,45,60].map(g=>`<option value="${g}"${g===p.gap?' selected':''}>${g} minutes</option>`).join('')}</select></div>`:''}</div>`:''}
   ${p.users.length?`<div style="margin-bottom:10px"><label for="pUser">Log has user IDs. Add entries for</label><select id="pUser"><option value="">Everyone in the log</option>${p.users.map(u=>`<option${u===p.user?' selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}
   ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Time</th><th>Task in log</th>${p.users.length?'<th>User</th>':''}</tr></thead><tbody>${list.slice(0,12).map(e=>`<tr class="${e.end-e.start>12*36e5?'warn':''}"><td class="nw">${esc(dayLabel(dkey(e.start)))}</td><td class="nw">${hm(e.start)}</td><td class="nw">${hm(e.end)}${dkey(e.end)!==dkey(e.start)?' (+1 day)':''}</td><td class="r nw">${dur(e.end-e.start)}</td><td>${esc(e.task||'(no task)')}${e.note?`<span class="note">${esc(e.note)}</span>`:''}</td>${p.users.length?`<td>${esc(e.user)}</td>`:''}</tr>`).join('')}</tbody></table></div>${list.length>12?`<div class="sub">…and ${list.length-12} more.</div>`:''}`:'<div class="empty">No start and end times could be read. Send this log to Claude and the reader can be taught its format.</div>'}
@@ -425,8 +428,8 @@ function renderPreview(){const p=pending,el=$('#preview');if(!p){el.innerHTML=''
   <div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="pri" id="pAdd"${list.length-dup?'':' disabled'}>Add ${list.length-dup} entr${list.length-dup===1?'y':'ies'}</button><button id="pCancel">Cancel</button></div></section>`;
   const pu=$('#pUser');if(pu)pu.onchange=()=>{p.user=pu.value;renderPreview()};const opt=()=>({mode:$('#pMode').value,gap:+(($('#pGap')||{}).value||p.gap||15)});if($('#pMode'))$('#pMode').onchange=()=>readLog(pendingText.src,p.fname,opt());if($('#pGap'))$('#pGap').onchange=()=>readLog(pendingText.src,p.fname,opt());
   $('#pCancel').onclick=()=>{pending=null;renderPreview()};
-  $('#pAdd').onclick=()=>{const add=list.filter(e=>!keys.has(e.start+'|'+e.end+'|'+e.task)).map(e=>({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname,...(p.apps&&p.apps[e.task]?{app:p.apps[e.task]}:{})}));
-    if(p.user&&!S.meta.userId)S.meta.userId=p.user;if(p.sage){S.meta.aliases={...(S.meta.aliases||{})};for(const e of add){const pl=plain(e.task,e.app);if(pl&&!S.meta.aliases[e.task])S.meta.aliases[e.task]=pl[0]}}
+  $('#pAdd').onclick=()=>{const add=list.filter(e=>!keys.has(e.start+'|'+e.end+'|'+e.task)).map(e=>({id:newId(),start:e.start,end:e.end,task:e.task,user:e.user||'',note:e.note||'',src:'log',file:p.fname,client:S.meta.client||'',...(p.apps&&p.apps[e.task]?{app:p.apps[e.task]}:{})}));
+    if(p.user&&!S.meta.userId){S.meta.userId=p.user;S.meta.clientIds={...(S.meta.clientIds||{}),[S.meta.client||'']:p.user}}if(p.sage){S.meta.aliases={...(S.meta.aliases||{})};for(const e of add){const pl=plain(e.task,e.app);if(pl&&!S.meta.aliases[e.task])S.meta.aliases[e.task]=pl[0]}}
     pending=null;renderPreview();putMany(add);putMeta();view.range='all';toast(add.length+' entries added from the log',()=>delMany(add.map(e=>e.id)))}}
 $('#pick').onclick=()=>$('#file').click();$('#upBtn').onclick=()=>$('#file').click();
 async function openFile(f){if(!f)return;
@@ -445,19 +448,23 @@ $('#dayfirst').onchange=()=>{S.meta.dayFirst=$('#dayfirst').value==='1';putMeta(
 
 /* ---------- timer & ids ---------- */
 $('#tbtn').onclick=()=>{const r=S.meta.running;
-  if(r){const e={id:newId(),start:r.start,end:Date.now(),task:r.task,user:'',note:'',src:'timer'};S.meta.running=null;putMeta();putEntry(e);toast('Saved '+dur(e.end-e.start)+' on '+nm(e.task),()=>{delEntry(e.id);S.meta.running=r;putMeta()})}
-  else{const task=$('#ttask').value.trim();if(!task){$('#ttask').focus();$('#now').textContent='Type a task name first.';return}S.meta.running={task,start:Date.now()};putMeta()}};
-$('#tswitch').onclick=()=>{const r=S.meta.running,task=$('#ttask').value.trim();if(!r||!task||task===r.task)return;const now=Date.now();putEntry({id:newId(),start:r.start,end:now,task:r.task,user:'',note:'',src:'timer'});S.meta.running={task,start:now};putMeta()};
+  if(r){const e={id:newId(),start:r.start,end:Date.now(),task:r.task,user:'',note:'',src:'timer',client:r.client||S.meta.client||''};S.meta.running=null;putMeta();putEntry(e);toast('Saved '+dur(e.end-e.start)+' on '+nm(e.task),()=>{delEntry(e.id);S.meta.running=r;putMeta()})}
+  else{const task=$('#ttask').value.trim();if(!task){$('#ttask').focus();$('#now').textContent='Type a task name first.';return}S.meta.running={task,start:Date.now(),client:S.meta.client||''};putMeta()}};
+$('#tswitch').onclick=()=>{const r=S.meta.running,task=$('#ttask').value.trim();if(!r||!task||task===r.task)return;const now=Date.now();putEntry({id:newId(),start:r.start,end:now,task:r.task,user:'',note:'',src:'timer',client:r.client||S.meta.client||''});S.meta.running={task,start:now,client:S.meta.client||''};putMeta()};
 $('#ttask').oninput=()=>{const r=S.meta.running;$('#tswitch').hidden=!r||!$('#ttask').value.trim()||$('#ttask').value.trim()===r.task};
 function tick(){const r=S.meta.running;const ms=r?Date.now()-r.start:0;const s=Math.floor(ms/1000);$('#clock').textContent=Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)}
 setInterval(tick,1000);
-$('#client').onchange=()=>{S.meta.client=$('#client').value.trim();putMeta()};
-$('#userid').onchange=()=>{S.meta.userId=$('#userid').value.trim();putMeta()};
+$('#client').onchange=()=>{const nc=$('#client').value.trim(),oc=S.meta.client||'';if(nc===oc)return;S.meta.clientIds={...(S.meta.clientIds||{})};
+  if(S.meta.userId)S.meta.clientIds[oc]=S.meta.userId;
+  if(!oc&&nc)for(const e of Object.values(S.entries))if(!e.client){e.client=nc;putEntry(e)}
+  S.meta.client=nc;S.meta.userId=S.meta.clientIds[nc]||'';view.user='';putMeta();
+  toast(nc?(S.meta.userId?'Switched to '+nc+' · user ID '+S.meta.userId:'Switched to '+nc+'. Enter your user ID for this client.'):'No client selected');if(!S.meta.userId)$('#userid').focus()};
+$('#userid').onchange=()=>{S.meta.userId=$('#userid').value.trim();S.meta.clientIds={...(S.meta.clientIds||{}),[S.meta.client||'']:S.meta.userId};putMeta()};
 
 /* ---------- manual add ---------- */
 $('#aDate').value=dkey(Date.now());
 $('#addForm').onsubmit=ev=>{ev.preventDefault();const d=$('#aDate').value;let s=fromKey(d,$('#aStart').value),e=fromKey(d,$('#aEnd').value);if(e<=s)e+=DAY;
-  putEntry({id:newId(),start:s,end:e,task:$('#aTask').value.trim(),user:'',note:$('#aNote').value.trim(),src:'manual'});$('#aStart').value=$('#aEnd').value=$('#aNote').value='';toast('Entry added')};
+  putEntry({id:newId(),start:s,end:e,task:$('#aTask').value.trim(),user:'',note:$('#aNote').value.trim(),src:'manual',client:S.meta.client||''});$('#aStart').value=$('#aEnd').value=$('#aNote').value='';toast('Entry added')};
 
 /* ---------- view ---------- */
 function bounds(){const n=new Date(),t0=new Date(n.getFullYear(),n.getMonth(),n.getDate());const wk=new Date(t0);wk.setDate(wk.getDate()-(t0.getDay()+6)%7);const add=(d,k)=>{const x=new Date(d);x.setDate(x.getDate()+k);return x};
@@ -469,14 +476,16 @@ function demoEntries(){const out=[];const base=new Date();base.setHours(0,0,0,0)
   const plan=[[['09:05','10:40','fix-auth-redirect #412'],['10:55','11:20','standup'],['13:10','15:45','api-client refactor']],[['08:50','09:15','standup'],['09:20','12:05','fix-auth-redirect #412'],['14:00','16:30','PR review: billing']]];
   for(let i=2;i>0;i--){const d=new Date(base);d.setDate(d.getDate()-i);for(const[a,b,t]of plan[i-1])out.push({id:'demo'+k++,start:fromKey(dkey(d),a),end:fromKey(dkey(d),b),task:t,user:'',note:'',src:i===1&&t==='standup'?'timer':'log'})}return out}
 function visible(){const all=Object.values(S.entries);const demo=!all.length;const[a,b]=bounds();const q=view.q.toLowerCase();
-  const list=(demo?demoEntries():all).filter(e=>demo||(e.start>=+a&&e.start<+b&&(!view.user||who(e)===view.user)&&(!q||(e.task+' '+nm(e.task)+' '+(e.note||'')).toLowerCase().includes(q)))).sort((x,y)=>x.start-y.start);return{list,demo}}
+  const list=(demo?demoEntries():all).filter(e=>demo||(mine(e)&&e.start>=+a&&e.start<+b&&(!view.user||who(e)===view.user)&&(!q||(e.task+' '+nm(e.task)+' '+(e.note||'')).toLowerCase().includes(q)))).sort((x,y)=>x.start-y.start);return{list,demo}}
 
 function render(){const{list,demo}=visible();const all=Object.values(S.entries);
   if(document.activeElement!==$('#client'))$('#client').value=S.meta.client||'';
   if(document.activeElement!==$('#userid'))$('#userid').value=S.meta.userId||'';
   $('#dayfirst').value=S.meta.dayFirst?'1':'0';
   document.querySelectorAll('#ranges button').forEach(b=>b.classList.toggle('on',b.dataset.r===view.range));$('#custom').hidden=view.range!=='custom';
-  const users=[...new Set(all.map(who).filter(Boolean))];const uf=$('#ufilter');uf.hidden=users.length<2;
+  const clients=[...new Set([...Object.keys(S.meta.clientIds||{}),...all.map(e=>e.client||'')].filter(Boolean))].sort();$('#clientlist').innerHTML=clients.map(c=>`<option value="${esc(c)}">`).join('');
+  const ac=$('#allc');ac.hidden=clients.length<2||!S.meta.client;ac.classList.toggle('on',!!view.allClients);$('#uidLabel').textContent=S.meta.client?'Your user ID at '+S.meta.client:'Your user ID';
+  const users=[...new Set(all.filter(mine).map(who).filter(Boolean))];const uf=$('#ufilter');uf.hidden=users.length<2;
   uf.innerHTML='<option value="">All user IDs</option>'+users.map(u=>`<option${u===view.user?' selected':''}>${esc(u)}</option>`).join('');
   const r=S.meta.running;$('#timerBox').classList.toggle('run',!!r);$('#tbtn').textContent=r?'Stop':'Start';
   $('#now').textContent=r?'Working on '+nm(r.task)+' since '+hm(r.start):'Timer stopped. Name the task and press Start.';
@@ -486,7 +495,7 @@ function render(){const{list,demo}=visible();const all=Object.values(S.entries);
   const byTask={};for(const e of list)byTask[e.task]=(byTask[e.task]||0)+e.end-e.start;
   const order=Object.keys(byTask).sort((a,b)=>byTask[b]-byTask[a]);const col={};order.forEach((t,i)=>col[t]=PAL[i%PAL.length]);
   const total=list.reduce((a,e)=>a+e.end-e.start,0);const days=new Set(list.map(e=>dkey(e.start)));
-  $('#sumLabel').textContent=(demo?'Example · ':'')+rangeName()+(view.user?' · '+view.user:'')+(S.meta.client?' · '+S.meta.client:'');
+  $('#sumLabel').textContent=(demo?'Example · ':'')+rangeName()+(view.user?' · '+view.user:'')+(view.allClients&&S.meta.client?' · All clients':S.meta.client?' · '+S.meta.client:'');
   $('#sumTotal').textContent=dur(total);$('#sumMeta').textContent=hrs(total)+' hours · '+list.length+' entr'+(list.length===1?'y':'ies')+' · '+days.size+' day'+(days.size===1?'':'s');
   // merge by client name for the bars
   const byName={},nameCol={};for(const t of order){const n=nm(t);byName[n]=(byName[n]||0)+byTask[t];nameCol[n]=nameCol[n]||col[t]}
@@ -517,34 +526,37 @@ function viewRow(e,col,multi,demo){const renamed=nm(e.task)!==(e.task||'(no task
 function editRow(e,multi){return`<tr class="ed" data-id="${esc(e.id)}"><td colspan="${multi?6:5}"><div class="form">
   <div><label for="eDate">Date</label><input type="date" id="eDate" value="${dkey(e.start)}"></div><div><label for="eStart">Start</label><input type="time" id="eStart" value="${hhmm(e.start)}"></div><div><label for="eEnd">End</label><input type="time" id="eEnd" value="${hhmm(e.end)}"></div>
   <div class="w"><label for="eTask">Task (name in log)</label><input id="eTask" list="tasklist" value="${esc(e.task)}"></div>
-  <div><label for="eUser">User ID</label><input id="eUser" value="${esc(e.user||'')}" placeholder="${esc(S.meta.userId||'')}"></div>
-  <div style="grid-column:span 2"><label for="eNote">Note for the client</label><input id="eNote" value="${esc(e.note||'')}"></div>
+  <div><label for="eClient">Client</label><input id="eClient" list="clientlist" value="${esc(e.client||'')}"></div>
+  <div><label for="eUser">User ID</label><input id="eUser" value="${esc(e.user||'')}" placeholder="${esc(who({...e,user:''}))}"></div>
+  <div><label for="eNote">Note for the client</label><input id="eNote" value="${esc(e.note||'')}"></div>
   <div class="w acts" style="justify-content:flex-start"><button class="pri sm" data-act="save">Save</button><button class="sm" data-act="cancel">Cancel</button></div></div></td></tr>`}
 $('#days').addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const id=b.closest('tr').dataset.id;const e=S.entries[id];if(!e)return;
   if(b.dataset.act==='edit'){editing=id;render();const f=$('#eStart');if(f)f.focus()}
   else if(b.dataset.act==='cancel'){editing=null;render()}
   else if(b.dataset.act==='del'){const copy={...e};delEntry(id);toast('Entry deleted',()=>putEntry(copy))}
   else if(b.dataset.act==='save'){const d=$('#eDate').value;let s=fromKey(d,$('#eStart').value),en=fromKey(d,$('#eEnd').value);if(en<=s)en+=DAY;
-    editing=null;putEntry({...e,start:s,end:en,task:$('#eTask').value.trim(),user:$('#eUser').value.trim(),note:$('#eNote').value.trim()})}});
+    editing=null;putEntry({...e,start:s,end:en,task:$('#eTask').value.trim(),user:$('#eUser').value.trim(),client:$('#eClient').value.trim(),note:$('#eNote').value.trim()})}});
 $('#names').addEventListener('click',ev=>{const b=ev.target.closest('button[data-plain]');if(!b)return;S.meta.aliases={...(S.meta.aliases||{}),[b.dataset.plain]:b.dataset.v};putMeta()});
 $('#names').addEventListener('change',ev=>{const i=ev.target.closest('input[data-raw]');if(!i)return;S.meta.aliases={...(S.meta.aliases||{})};const v=i.value.trim();if(v)S.meta.aliases[i.dataset.raw]=v;else delete S.meta.aliases[i.dataset.raw];putMeta()});
 $('#ranges').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;view.range=b.dataset.r;render()});
 $('#from').onchange=()=>{view.from=$('#from').value;render()};$('#to').onchange=()=>{view.to=$('#to').value;render()};
+$('#allc').onclick=()=>{view.allClients=!view.allClients;render()};
 $('#ufilter').onchange=()=>{view.user=$('#ufilter').value;render()};$('#q').oninput=()=>{view.q=$('#q').value;render()};
 
 /* ---------- report & export ---------- */
 function report(list,demo){const tot=list.reduce((a,e)=>a+e.end-e.start,0);const L=[];
-  L.push('Time report'+(S.meta.client?' – '+S.meta.client:'')+(demo?' (example)':''));
-  if(view.user||S.meta.userId)L.push('User ID: '+(view.user||S.meta.userId));
+  const cs=[...new Set(list.map(e=>e.client||S.meta.client||'').filter(Boolean))];
+  L.push('Time report'+(cs.length===1?' – '+cs[0]:cs.length>1?' – all clients':S.meta.client?' – '+S.meta.client:'')+(demo?' (example)':''));
+  const ids=view.user?[view.user]:[...new Set(list.map(who).filter(Boolean))];if(ids.length)L.push('User ID: '+ids.join(', '));
   if(list.length)L.push('Period: '+dayLabel(dkey(list[0].start))+' to '+dayLabel(dkey(list[list.length-1].start)));
   L.push('Total: '+hrs(tot)+' h ('+dur(tot)+')','');
   const g={};for(const e of list)(g[dkey(e.start)]=g[dkey(e.start)]||[]).push(e);
   for(const k of Object.keys(g).sort()){const es=g[k];L.push(dayLabel(k,true)+' – '+hrs(es.reduce((a,e)=>a+e.end-e.start,0))+' h');
-    for(const e of es)L.push('  '+hm(e.start)+' – '+hm(e.end)+'   '+hrs(e.end-e.start)+' h   '+nm(e.task)+(e.note?' – '+e.note:''));L.push('')}
+    for(const e of es)L.push('  '+hm(e.start)+' – '+hm(e.end)+'   '+hrs(e.end-e.start)+' h   '+(cs.length>1&&e.client?'['+e.client+'] ':'')+nm(e.task)+(e.note?' – '+e.note:''));L.push('')}
   const bt={};for(const e of list)bt[nm(e.task)]=(bt[nm(e.task)]||0)+e.end-e.start;
   L.push('By task');for(const n of Object.keys(bt).sort((a,b)=>bt[b]-bt[a]))L.push('  '+n+': '+hrs(bt[n])+' h');return L.join('\n')}
 function csv(list){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  return[['Date','Start','End','Hours','Task','Task in log','User ID','Note','Source'],...list.map(e=>[dkey(e.start),hhmm(e.start),hhmm(e.end),hrs(e.end-e.start),nm(e.task),e.task,who(e),e.note||'',e.src])].map(r=>r.map(q).join(',')).join('\n')}
+  return[['Date','Start','End','Hours','Client','Task','Task in log','User ID','Note','Source'],...list.map(e=>[dkey(e.start),hhmm(e.start),hhmm(e.end),hrs(e.end-e.start),e.client||S.meta.client||'',nm(e.task),e.task,who(e),e.note||'',e.src])].map(r=>r.map(q).join(',')).join('\n')}
 async function copy(text,what){try{await navigator.clipboard.writeText(text);toast(what+' copied')}catch(e){const d=$('#repText').closest('details');d.open=true;$('#repText').value=text;$('#repText').select();toast('Copy was blocked here; the text is selected below, press Ctrl/Cmd+C')}}
 $('#copyRep').onclick=()=>{const{list,demo}=visible();copy(report(list,demo),'Report')};
 $('#dlCsv').onclick=async()=>{const{list}=visible();const text=csv(list);const fn='time-report'+(S.meta.client?'-'+S.meta.client.replace(/[^\w-]+/g,'-'):'')+'-'+dkey(Date.now())+'.csv';
